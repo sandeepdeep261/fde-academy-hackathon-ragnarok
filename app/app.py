@@ -967,6 +967,54 @@ def admin_reset_providers(x_admin_token: str = Header(default="")):
     return admin_providers()
 
 
+@app.post("/admin/api/providers/add")
+def admin_add_provider(spec: dict, x_admin_token: str = Header(default="")):
+    """Adds any OpenAI-compatible endpoint (another model host, a vision model, a voice) as the last fallback."""
+    _admin(x_admin_token)
+    try:
+        providers.add_provider(spec)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return admin_providers()
+
+
+@app.delete("/admin/api/providers/{pid}")
+def admin_remove_provider(pid: str, x_admin_token: str = Header(default="")):
+    _admin(x_admin_token)
+    try:
+        providers.remove_provider(pid)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return admin_providers()
+
+
+class KeyIn(BaseModel):
+    value: str
+
+
+@app.get("/admin/api/keys")
+def admin_keys():
+    """Which keys are set and where from. Values never leave the server, to anyone."""
+    return {"keys": providers.secrets_status(), "writable": bool(os.environ.get("ADMIN_TOKEN"))}
+
+
+@app.put("/admin/api/keys/{name}")
+def admin_set_key(name: str, body: KeyIn, x_admin_token: str = Header(default="")):
+    _admin(x_admin_token)
+    try:
+        providers.set_secret(name, body.value)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return admin_keys()
+
+
+@app.delete("/admin/api/keys/{name}")
+def admin_clear_key(name: str, x_admin_token: str = Header(default="")):
+    _admin(x_admin_token)
+    providers.clear_secret(name)
+    return admin_keys()
+
+
 @app.post("/admin/api/providers/{pid}/test")
 def admin_test_provider(pid: str, x_admin_token: str = Header(default="")):
     """Runs one provider on a tiny fixed input; reports ok, latency and any error."""

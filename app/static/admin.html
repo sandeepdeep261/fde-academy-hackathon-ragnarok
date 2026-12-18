@@ -29,10 +29,18 @@ pre,.txt{white-space:pre-wrap;background:#0f1824;border:1px solid var(--line);bo
 <nav id="nav"></nav><a class="ask" href="/">Open the assistant &rarr;</a></header>
 <main>
 <section id="providers"><div class="card"><h2>AI providers</h2>
-<p class="sub">Every capability is an ordered chain. The first enabled, healthy provider answers; if it fails, the next one takes over, and a provider that keeps failing is skipped for 60 seconds. Keys are read from environment variables and never shown here.</p>
+<p class="sub">Every capability is an ordered chain. The first enabled, healthy provider answers; if it fails, the next one takes over, and a provider that keeps failing is skipped for 60 seconds. Keys are set in the API keys panel below (or as environment variables on the host) and are never shown here.</p>
 <div class="row"><span id="writable" class="pill"></span><span class="mut">Settings are saved on the server.</span>
-<input id="tok" type="password" placeholder="Admin token (only to change providers)" style="width:260px"><button class="b" onclick="resetProv()">Reset to defaults</button></div></div>
-<div id="provlist"></div></section>
+<input id="tok" type="password" placeholder="Admin token (to change providers or keys)" style="width:260px"><button class="b" onclick="resetProv()">Reset to defaults</button></div></div>
+<div class="card"><h2>API keys</h2><p class="sub">Keys are write-only: paste one and save, and it is used at once. The console never shows a key again, only whether it is set and where it came from. Saving needs the admin token above.</p>
+<table><thead><tr><th>Key</th><th>Status</th><th>Used by</th><th>New value</th><th></th></tr></thead><tbody id="keyrows"></tbody></table>
+<div class="row" style="margin-top:8px"><input id="newkname" placeholder="Another key name, e.g. MISTRAL_API_KEY" style="width:300px"><input id="newkval" type="password" placeholder="Value" autocomplete="off" style="width:260px"><button class="b" onclick="saveKey($('newkname').value,'newkval')">Save key</button></div></div>
+<div id="provlist"></div>
+<div class="card"><h2>Add a provider</h2><p class="sub">Any OpenAI-compatible endpoint: another model host (Mistral, Together, DeepSeek, a self-hosted vLLM), a vision model for OCR, a speech model. It joins its chain as the last fallback; reorder it above.</p>
+<div class="row"><select id="np_cap"><option value="llm">Language model</option><option value="ocr">OCR / vision</option><option value="stt">Speech to text</option><option value="tts">Text to speech</option></select>
+<input id="np_label" placeholder="Label, e.g. Mistral Small" style="width:180px"><input id="np_base" placeholder="Base URL, e.g. https://api.mistral.ai/v1" style="width:260px">
+<input id="np_model" placeholder="Model, e.g. mistral-small-latest" style="width:200px"><input id="np_key" placeholder="Key name, e.g. MISTRAL_API_KEY" style="width:200px"><input id="np_voice" placeholder="Voice (speech only)" style="width:130px">
+<label><input type="checkbox" id="np_os"> open source</label><button class="b" onclick="addProv()">Add</button></div></div></section>
 
 <section id="traces"><div class="card"><h2>Request traces</h2><p class="sub">What the assistant did for each question: the route it took, every provider it tried, and the answer. Click a row.</p>
 <div class="row"><button class="b" onclick="loadTraces()">Refresh</button></div>
@@ -65,7 +73,7 @@ const hdr=()=>({"Content-Type":"application/json","X-Admin-Token":$("tok").value
 // ---- providers
 const CAPS={llm:["Language model","Answers open questions from retrieved clauses"],ocr:["OCR / vision","Reads scans, handwriting, screenshots and table images at ingest time"],stt:["Speech to text","Transcribes the question spoken into the mic and recorded calls"],tts:["Text to speech","Reads the answer aloud"]};
 let PROV=[];
-async function loadProv(){const d=await J("/admin/api/providers");PROV=d.providers;$("writable").textContent=d.writable?"changes enabled":"settings read-only without the token";$("writable").className="pill "+(d.writable?"ok":"warn");drawProv()}
+async function loadProv(){loadKeys();const d=await J("/admin/api/providers");PROV=d.providers;$("writable").textContent=d.writable?"changes enabled":"settings read-only without the token";$("writable").className="pill "+(d.writable?"ok":"warn");drawProv()}
 function drawProv(){$("provlist").innerHTML=Object.keys(CAPS).map(cap=>{const ps=PROV.filter(p=>p.capability===cap);
  return `<div class="card"><h2>${CAPS[cap][0]}</h2><p class="sub">${CAPS[cap][1]}</p><table><thead><tr><th>Order</th><th>Provider</th><th>Role</th><th>Status</th><th>Calls / fails</th><th>Last</th><th></th></tr></thead><tbody>`+
  ps.map((p,i)=>`<tr><td><button class="b" onclick="move('${p.id}',-1)" ${i?"":"disabled"}>&uarr;</button> <button class="b" onclick="move('${p.id}',1)" ${i<ps.length-1?"":"disabled"}>&darr;</button> ${p.order}</td>
@@ -73,13 +81,23 @@ function drawProv(){$("provlist").innerHTML=Object.keys(CAPS).map(cap=>{const ps
  <td><select onchange="setf('${p.id}','role',this.value)"><option ${p.role==="primary"?"selected":""}>primary</option><option ${p.role==="fallback"?"selected":""}>fallback</option></select></td>
  <td>${p.circuit_open?'<span class="pill bad">circuit open</span>':p.ready?'<span class="pill ok">ready</span>':`<span class="pill warn" title="${esc(p.why_not)}">${esc(p.why_not||"not ready")}</span>`}</td>
  <td>${p.calls} / ${p.failures}</td><td class="mut">${p.last_ms!=null?p.last_ms+" ms":""}${p.last_error?`<div class="mono" style="color:var(--bad)">${esc(p.last_error)}</div>`:""}</td>
- <td><label><input type="checkbox" ${p.enabled?"checked":""} onchange="setf('${p.id}','enabled',this.checked)"> on</label> <button class="b" onclick="test('${p.id}',this)">Test</button><div id="t_${p.id}" class="mono mut"></div></td></tr>`).join("")+`</tbody></table></div>`}).join("")}
+ <td><label><input type="checkbox" ${p.enabled?"checked":""} onchange="setf('${p.id}','enabled',this.checked)"> on</label> <button class="b" onclick="test('${p.id}',this)">Test</button>${p.custom?` <button class="b" onclick="delProv('${p.id}')">Remove</button>`:""}<div id="t_${p.id}" class="mono mut"></div></td></tr>`).join("")+`</tbody></table></div>`}).join("")}
 async function save(ch){try{const d=await J("/admin/api/providers",{method:"PUT",headers:hdr(),body:JSON.stringify(ch)});PROV=d.providers;drawProv();toast("Saved")}catch(e){toast(e.message);loadProv()}}
 const setf=(id,f,v)=>save({[id]:{[f]:v}});
 function move(id,dir){const p=PROV.find(x=>x.id===id),ps=PROV.filter(x=>x.capability===p.capability).sort((a,b)=>a.order-b.order),i=ps.findIndex(x=>x.id===id),o=ps[i+dir];if(!o)return;
  const ch={};ps.forEach((x,n)=>ch[x.id]={order:n+1});ch[id].order=o.order;ch[o.id].order=p.order;
  ps.forEach(x=>{if(x.id!==id&&x.id!==o.id)ch[x.id]={order:x.order}});save(ch)}
 async function test(id,btn){const el=$("t_"+id);el.textContent="testing...";btn.disabled=true;try{const r=await J(`/admin/api/providers/${id}/test`,{method:"POST"});el.innerHTML=r.ok?`<span style="color:var(--ok)">ok</span> ${r.ms} ms &middot; ${esc(r.preview||"")}`:`<span style="color:var(--bad)">${esc(r.error)}</span>`}catch(e){el.textContent=e.message}btn.disabled=false;loadProv()}
+async function loadKeys(){const d=await J("/admin/api/keys");$("keyrows").innerHTML=d.keys.map(k=>`<tr><td class="mono">${esc(k.name)}${k.note?`<div class="mut">${esc(k.note)}</div>`:""}</td>
+ <td>${k.set?`<span class="pill ok">set &middot; ${esc(k.source)}</span>`:'<span class="pill warn">not set</span>'}</td><td class="mut">${esc(k.used_by.join(", ")||"-")}</td>
+ <td><input id="kv_${k.name}" type="password" autocomplete="off" placeholder="paste to set or replace" style="width:220px"></td>
+ <td><button class="b" onclick="saveKey('${k.name}','kv_${k.name}')">Save</button>${k.source==="console"?` <button class="b" onclick="clearKey('${k.name}')">Clear</button>`:""}</td></tr>`).join("")}
+async function saveKey(name,inp){const v=$(inp).value.trim();if(!name||!v){toast("Enter a key name and a value");return}
+ try{await J("/admin/api/keys/"+encodeURIComponent(name.trim().toUpperCase()),{method:"PUT",headers:hdr(),body:JSON.stringify({value:v})});$(inp).value="";toast("Key saved: "+name.toUpperCase());loadKeys();loadProv()}catch(e){toast(e.message)}}
+async function clearKey(name){if(!confirm("Clear "+name+" from the console's key store?"))return;try{await J("/admin/api/keys/"+encodeURIComponent(name),{method:"DELETE",headers:hdr()});toast("Cleared "+name);loadKeys();loadProv()}catch(e){toast(e.message)}}
+async function addProv(){const b={capability:$("np_cap").value,label:$("np_label").value,base_url:$("np_base").value,model:$("np_model").value,key_env:$("np_key").value,voice:$("np_voice").value,open_source:$("np_os").checked};
+ try{const d=await J("/admin/api/providers/add",{method:"POST",headers:hdr(),body:JSON.stringify(b)});PROV=d.providers;drawProv();loadKeys();["np_label","np_base","np_model","np_key","np_voice"].forEach(i=>$(i).value="");toast("Provider added as the last fallback")}catch(e){toast(e.message)}}
+async function delProv(id){if(!confirm("Remove "+id+"?"))return;try{const d=await J("/admin/api/providers/"+id,{method:"DELETE",headers:hdr()});PROV=d.providers;drawProv();loadKeys();toast("Removed")}catch(e){toast(e.message)}}
 async function resetProv(){try{await J("/admin/api/providers/reset",{method:"POST",headers:hdr()});toast("Reset");loadProv()}catch(e){toast(e.message)}}
 
 // ---- traces

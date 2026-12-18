@@ -7,3 +7,4 @@ screenshots
 hackathon
 app/models
 app/cache/providers.local.json
+app/cache/secrets.local.json

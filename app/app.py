@@ -13,6 +13,7 @@ Flow for every question:
 
 Run:  python app/app.py        Docs: http://127.0.0.1:8000/docs      Voice demo: http://127.0.0.1:8000/
 """
+import hmac
 import os
 import re
 import time
@@ -904,10 +905,12 @@ def tts(req: Speak):
 
 # ================================================================ admin API (the console lives at /admin)
 def _admin(token):
-    """Changes need ADMIN_TOKEN. With no ADMIN_TOKEN set, the console is read-only, which is safe on a public URL."""
+    """Every admin call that shows data or costs quota needs ADMIN_TOKEN. Traces hold other users' answers
+    (a manager's unmasked phone numbers), and the data room holds restricted files (SIU), so none of it is
+    public. With no ADMIN_TOKEN set, the console shows only provider status and the evaluation."""
     want = os.environ.get("ADMIN_TOKEN", "")
-    if not want or token != want:
-        raise HTTPException(status_code=403, detail="admin token required to change settings")
+    if not want or not hmac.compare_digest(token or "", want):
+        raise HTTPException(status_code=403, detail="admin token required")
 
 
 @app.get("/admin/api/providers")
@@ -934,8 +937,9 @@ def admin_reset_providers(x_admin_token: str = Header(default="")):
 
 
 @app.post("/admin/api/providers/{pid}/test")
-def admin_test_provider(pid: str):
+def admin_test_provider(pid: str, x_admin_token: str = Header(default="")):
     """Runs one provider on a tiny fixed input; reports ok, latency and any error."""
+    _admin(x_admin_token)
     import time as _t
     p = providers.get(pid)
     if not p:
@@ -956,13 +960,15 @@ def admin_test_provider(pid: str):
 
 
 @app.get("/admin/api/traces")
-def admin_traces(n: int = 50):
+def admin_traces(n: int = 50, x_admin_token: str = Header(default="")):
+    _admin(x_admin_token)
     return [{k: t[k] for k in ("id", "at", "question", "user", "total_ms")} | {"value": t["response"].get("value"),
             "refused": t["response"].get("refused")} for t in tracing.recent(n)]
 
 
 @app.get("/admin/api/traces/{tid}")
-def admin_trace(tid: int):
+def admin_trace(tid: int, x_admin_token: str = Header(default="")):
+    _admin(x_admin_token)
     t = tracing.by_id(tid)
     if not t:
         raise HTTPException(status_code=404, detail="trace expired or unknown")
@@ -970,8 +976,9 @@ def admin_trace(tid: int):
 
 
 @app.get("/admin/api/documents")
-def admin_documents():
+def admin_documents(x_admin_token: str = Header(default="")):
     """The data room: every file, how it was read, what it was classified as, and how many chunks it became."""
+    _admin(x_admin_token)
     counts = {}
     for c in CHUNKS:
         counts[c.file] = counts.get(c.file, 0) + 1
@@ -982,14 +989,16 @@ def admin_documents():
 
 
 @app.get("/admin/api/chunks")
-def admin_chunks(file: str):
+def admin_chunks(file: str, x_admin_token: str = Header(default="")):
+    _admin(x_admin_token)
     return [{"id": c.id, "locator": c.locator, "status": c.status, "version": c.version, "effective_from": c.effective_from,
              "authority": c.authority, "text": redact_secrets(c.text[:1200])} for c in CHUNKS if c.file == file][:300]
 
 
 @app.get("/admin/api/search")
-def admin_search(q: str, role: str = "claims_executive", mode: str = "full", k: int = 8):
+def admin_search(q: str, role: str = "claims_executive", mode: str = "full", k: int = 8, x_admin_token: str = Header(default="")):
     """Retrieval lab: one query, one retrieval stage, with the metadata of every hit."""
+    _admin(x_admin_token)
     if mode not in ("bm25", "no_rerank", "full"):
         raise HTTPException(status_code=400, detail="mode is bm25, no_rerank or full")
     hits = R.search(q, role, None, k=k, mode=mode)

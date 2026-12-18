@@ -31,7 +31,7 @@ pre,.txt{white-space:pre-wrap;background:#0f1824;border:1px solid var(--line);bo
 <section id="providers"><div class="card"><h2>AI providers</h2>
 <p class="sub">Every capability is an ordered chain. The first enabled, healthy provider answers; if it fails, the next one takes over, and a provider that keeps failing is skipped for 60 seconds. Keys are read from environment variables and never shown here.</p>
 <div class="row"><span id="writable" class="pill"></span><span class="mut">Settings are saved on the server.</span>
-<input id="tok" type="password" placeholder="Admin token (to save changes)" style="width:260px"><button class="b" onclick="resetProv()">Reset to defaults</button></div></div>
+<input id="tok" type="password" placeholder="Admin token (needed to see traces and data)" style="width:260px"><button class="b" onclick="resetProv()">Reset to defaults</button></div></div>
 <div id="provlist"></div></section>
 
 <section id="traces"><div class="card"><h2>Request traces</h2><p class="sub">What the assistant did for each question: the route it took, every provider it tried, and the answer. Click a row.</p>
@@ -59,13 +59,13 @@ $("nav").innerHTML=TABS.map(([k,l])=>`<button data-k="${k}" onclick="show('${k}'
 function show(k){document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id===k));document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.k===k));location.hash=k;
  ({providers:loadProv,traces:loadTraces,data:loadDocs,eval:loadEval})[k]?.()}
 function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(t._t);t._t=setTimeout(()=>t.style.display="none",3500)}
-const J=async(u,o)=>{const r=await fetch(u,o);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||r.status);return j};
+const J=async(u,o)=>{o=o||{};o.headers=Object.assign({"X-Admin-Token":$("tok").value},o.headers||{});const r=await fetch(u,o);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||r.status);return j};
 const hdr=()=>({"Content-Type":"application/json","X-Admin-Token":$("tok").value});
 
 // ---- providers
 const CAPS={llm:["Language model","Answers open questions from retrieved clauses"],ocr:["OCR / vision","Reads scans, handwriting, screenshots and table images at ingest time"],stt:["Speech to text","Transcribes the question spoken into the mic and recorded calls"],tts:["Text to speech","Reads the answer aloud"]};
 let PROV=[];
-async function loadProv(){const d=await J("/admin/api/providers");PROV=d.providers;$("writable").textContent=d.writable?"changes enabled":"read-only (no ADMIN_TOKEN set)";$("writable").className="pill "+(d.writable?"ok":"warn");drawProv()}
+async function loadProv(){const d=await J("/admin/api/providers");PROV=d.providers;$("writable").textContent=d.writable?"changes enabled":"locked: enter the admin token";$("writable").className="pill "+(d.writable?"ok":"warn");drawProv()}
 function drawProv(){$("provlist").innerHTML=Object.keys(CAPS).map(cap=>{const ps=PROV.filter(p=>p.capability===cap);
  return `<div class="card"><h2>${CAPS[cap][0]}</h2><p class="sub">${CAPS[cap][1]}</p><table><thead><tr><th>Order</th><th>Provider</th><th>Role</th><th>Status</th><th>Calls / fails</th><th>Last</th><th></th></tr></thead><tbody>`+
  ps.map((p,i)=>`<tr><td><button class="b" onclick="move('${p.id}',-1)" ${i?"":"disabled"}>&uarr;</button> <button class="b" onclick="move('${p.id}',1)" ${i<ps.length-1?"":"disabled"}>&darr;</button> ${p.order}</td>
@@ -109,6 +109,9 @@ async function runLab(){$("labout").innerHTML='<div class="mut">Searching... (th
 // ---- evaluation
 async function loadEval(){const e=await J("/admin/api/evaluation");$("evret").textContent=e.retrieval||"No results yet. Run: python eval/retrieval_stages.py";$("evscore").textContent=e.scorecard||"No SCORECARD.md yet."}
 fetch("/health").then(r=>r.json()).then(h=>{$("env").textContent=`${h.documents} documents, ${h.chunks} chunks`});
+try{$("tok").value=sessionStorage.getItem("admtok")||""}catch(e){}
+$("tok").addEventListener("change",()=>{try{sessionStorage.setItem("admtok",$("tok").value)}catch(e){}show((location.hash||"#providers").slice(1))});
+window.addEventListener("unhandledrejection",e=>{if(String(e.reason&&e.reason.message).includes("admin token"))alert("Enter the admin token (top right) to see this tab.")});
 show((location.hash||"#providers").slice(1));
 window.addEventListener("hashchange",()=>{const k=location.hash.slice(1);if(TABS.some(([t])=>t===k)&&!$(k).classList.contains("on"))show(k)});
 </script></body></html>

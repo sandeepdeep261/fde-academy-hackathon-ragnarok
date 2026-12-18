@@ -1,40 +1,542 @@
 {
  "note": "Defaults for the admin console. integrations: AI services the assistant can call (all OpenAI-compatible). pipelines: per capability, up to three slots tried in order (primary, secondary, tertiary). local: open-source engines that run on the server and always follow the pipeline as the fallback. Keys are never stored here: key_env names the key, which is set in /admin or in the host environment.",
  "integrations": [
-  {"id": "openrouter", "name": "OpenRouter", "base_url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY", "capabilities": ["llm", "ocr"], "blurb": "One key, hundreds of models, including free open-weights ones.", "docs": "https://openrouter.ai/keys",
-   "suggested": {"llm": ["openai/gpt-oss-120b", "openai/gpt-oss-20b:free", "deepseek/deepseek-chat-v3.1:free", "meta-llama/llama-3.3-70b-instruct:free"], "ocr": ["qwen/qwen2.5-vl-72b-instruct:free", "google/gemma-3-27b-it:free"]}},
-  {"id": "groq", "name": "Groq", "base_url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "capabilities": ["llm", "stt", "tts"], "blurb": "Very fast inference for open-weights models; Whisper speech to text.", "docs": "https://console.groq.com/keys",
-   "suggested": {"llm": ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.3-70b-versatile"], "stt": ["whisper-large-v3", "whisper-large-v3-turbo"], "tts": ["canopylabs/orpheus-v1-english"]}},
-  {"id": "openai", "name": "OpenAI", "base_url": "https://api.openai.com/v1", "key_env": "OPENAI_API_KEY", "capabilities": ["llm", "ocr", "stt", "tts"], "blurb": "GPT models, vision, Whisper and text to speech.", "docs": "https://platform.openai.com/api-keys",
-   "suggested": {"llm": ["gpt-4.1-mini", "gpt-4.1"], "ocr": ["gpt-4.1-mini"], "stt": ["whisper-1"], "tts": ["gpt-4o-mini-tts"]}},
-  {"id": "anthropic", "name": "Anthropic Claude", "base_url": "https://api.anthropic.com/v1", "key_env": "ANTHROPIC_API_KEY", "capabilities": ["llm", "ocr"], "blurb": "Claude models through Anthropic's OpenAI-compatible endpoint; reads images too.", "docs": "https://console.anthropic.com/settings/keys",
-   "suggested": {"llm": ["claude-haiku-5-5", "claude-sonnet-5-5"], "ocr": ["claude-sonnet-5-5"]}},
-  {"id": "deepseek", "name": "DeepSeek", "base_url": "https://api.deepseek.com/v1", "key_env": "DEEPSEEK_API_KEY", "capabilities": ["llm"], "blurb": "DeepSeek's open-weights chat and reasoning models.", "docs": "https://platform.deepseek.com/api_keys",
-   "suggested": {"llm": ["deepseek-chat", "deepseek-reasoner"]}},
-  {"id": "gemini", "name": "Google Gemini", "base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "key_env": "GEMINI_API_KEY", "capabilities": ["llm", "ocr"], "blurb": "Gemini through Google's OpenAI-compatible endpoint; free tier available.", "docs": "https://aistudio.google.com/apikey",
-   "suggested": {"llm": ["gemini-2.5-flash", "gemini-2.5-flash-lite"], "ocr": ["gemini-2.5-flash"]}},
-  {"id": "mistral", "name": "Mistral", "base_url": "https://api.mistral.ai/v1", "key_env": "MISTRAL_API_KEY", "capabilities": ["llm", "ocr"], "blurb": "European models; Pixtral reads images.", "docs": "https://console.mistral.ai/api-keys",
-   "suggested": {"llm": ["mistral-small-latest", "mistral-large-latest"], "ocr": ["pixtral-12b-2409"]}},
-  {"id": "together", "name": "Together AI", "base_url": "https://api.together.xyz/v1", "key_env": "TOGETHER_API_KEY", "capabilities": ["llm", "ocr"], "blurb": "Hosted open-weights models (Llama, Qwen, DeepSeek).", "docs": "https://api.together.ai/settings/api-keys",
-   "suggested": {"llm": ["meta-llama/Llama-3.3-70B-Instruct-Turbo", "Qwen/Qwen2.5-72B-Instruct-Turbo"], "ocr": ["Qwen/Qwen2.5-VL-72B-Instruct"]}},
-  {"id": "xai", "name": "xAI Grok", "base_url": "https://api.x.ai/v1", "key_env": "XAI_API_KEY", "capabilities": ["llm"], "blurb": "Grok models.", "docs": "https://console.x.ai",
-   "suggested": {"llm": ["grok-3-mini"]}},
-  {"id": "ollama", "name": "Ollama (self-hosted)", "base_url_env": "OLLAMA_BASE_URL", "base_url": "http://127.0.0.1:11434/v1", "key_env": "", "capabilities": ["llm", "ocr"], "self_hosted": true, "blurb": "Open-weights models running on our own server: no key, no data leaves the host.", "docs": "https://ollama.com/library",
-   "suggested": {"llm": ["qwen2.5:1.5b", "qwen2.5:7b", "llama3.2:3b"], "ocr": ["qwen2.5vl:3b"]}}
+  {
+   "id": "openrouter",
+   "name": "OpenRouter",
+   "base_url": "https://openrouter.ai/api/v1",
+   "key_env": "OPENROUTER_API_KEY",
+   "capabilities": [
+    "llm",
+    "ocr"
+   ],
+   "blurb": "One key, hundreds of models, including free open-weights ones.",
+   "docs": "https://openrouter.ai/keys",
+   "suggested": {
+    "llm": [
+     "openai/gpt-oss-120b",
+     "openai/gpt-oss-20b",
+     "z-ai/glm-5.3:free",
+     "nvidia/nemotron-3-ultra-550b-a55b:free",
+     "deepseek/deepseek-chat-v3.1"
+    ],
+    "ocr": [
+     "qwen/qwen2.5-vl-72b-instruct",
+     "google/gemma-4-31b-it:free",
+     "nvidia/nemotron-3.5-super-vl:free"
+    ]
+   }
+  },
+  {
+   "id": "groq",
+   "name": "Groq",
+   "base_url": "https://api.groq.com/openai/v1",
+   "key_env": "GROQ_API_KEY",
+   "capabilities": [
+    "llm",
+    "stt",
+    "tts"
+   ],
+   "blurb": "Very fast inference for open-weights models; Whisper speech to text.",
+   "docs": "https://console.groq.com/keys",
+   "suggested": {
+    "llm": [
+     "openai/gpt-oss-120b",
+     "openai/gpt-oss-20b",
+     "llama-3.3-70b-versatile"
+    ],
+    "stt": [
+     "whisper-large-v3",
+     "whisper-large-v3-turbo"
+    ],
+    "tts": [
+     "canopylabs/orpheus-v1-english"
+    ]
+   }
+  },
+  {
+   "id": "openai",
+   "name": "OpenAI",
+   "base_url": "https://api.openai.com/v1",
+   "key_env": "OPENAI_API_KEY",
+   "capabilities": [
+    "llm",
+    "ocr",
+    "stt",
+    "tts"
+   ],
+   "blurb": "GPT models, vision, Whisper and text to speech.",
+   "docs": "https://platform.openai.com/api-keys",
+   "suggested": {
+    "llm": [
+     "gpt-4.1-mini",
+     "gpt-4.1"
+    ],
+    "ocr": [
+     "gpt-4.1-mini"
+    ],
+    "stt": [
+     "whisper-1"
+    ],
+    "tts": [
+     "gpt-4o-mini-tts"
+    ]
+   }
+  },
+  {
+   "id": "anthropic",
+   "name": "Anthropic Claude",
+   "base_url": "https://api.anthropic.com/v1",
+   "key_env": "ANTHROPIC_API_KEY",
+   "capabilities": [
+    "llm",
+    "ocr"
+   ],
+   "blurb": "Claude models through Anthropic's OpenAI-compatible endpoint; reads images too.",
+   "docs": "https://console.anthropic.com/settings/keys",
+   "suggested": {
+    "llm": [
+     "claude-haiku-5-5",
+     "claude-sonnet-5-5"
+    ],
+    "ocr": [
+     "claude-sonnet-5-5"
+    ]
+   }
+  },
+  {
+   "id": "deepseek",
+   "name": "DeepSeek",
+   "base_url": "https://api.deepseek.com/v1",
+   "key_env": "DEEPSEEK_API_KEY",
+   "capabilities": [
+    "llm"
+   ],
+   "blurb": "DeepSeek's open-weights chat and reasoning models.",
+   "docs": "https://platform.deepseek.com/api_keys",
+   "suggested": {
+    "llm": [
+     "deepseek-chat",
+     "deepseek-reasoner"
+    ]
+   }
+  },
+  {
+   "id": "gemini",
+   "name": "Google Gemini",
+   "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+   "key_env": "GEMINI_API_KEY",
+   "capabilities": [
+    "llm",
+    "ocr"
+   ],
+   "blurb": "Gemini through Google's OpenAI-compatible endpoint; free tier available.",
+   "docs": "https://aistudio.google.com/apikey",
+   "suggested": {
+    "llm": [
+     "gemini-2.5-flash",
+     "gemini-2.5-flash-lite"
+    ],
+    "ocr": [
+     "gemini-2.5-flash"
+    ]
+   }
+  },
+  {
+   "id": "mistral",
+   "name": "Mistral",
+   "base_url": "https://api.mistral.ai/v1",
+   "key_env": "MISTRAL_API_KEY",
+   "capabilities": [
+    "llm",
+    "ocr"
+   ],
+   "blurb": "European models; Pixtral reads images.",
+   "docs": "https://console.mistral.ai/api-keys",
+   "suggested": {
+    "llm": [
+     "mistral-small-latest",
+     "mistral-large-latest"
+    ],
+    "ocr": [
+     "pixtral-12b-2409"
+    ]
+   }
+  },
+  {
+   "id": "together",
+   "name": "Together AI",
+   "base_url": "https://api.together.xyz/v1",
+   "key_env": "TOGETHER_API_KEY",
+   "capabilities": [
+    "llm",
+    "ocr"
+   ],
+   "blurb": "Hosted open-weights models (Llama, Qwen, DeepSeek).",
+   "docs": "https://api.together.ai/settings/api-keys",
+   "suggested": {
+    "llm": [
+     "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+     "Qwen/Qwen2.5-72B-Instruct-Turbo"
+    ],
+    "ocr": [
+     "Qwen/Qwen2.5-VL-72B-Instruct"
+    ]
+   }
+  },
+  {
+   "id": "xai",
+   "name": "xAI Grok",
+   "base_url": "https://api.x.ai/v1",
+   "key_env": "XAI_API_KEY",
+   "capabilities": [
+    "llm"
+   ],
+   "blurb": "Grok models.",
+   "docs": "https://console.x.ai",
+   "suggested": {
+    "llm": [
+     "grok-3-mini"
+    ]
+   }
+  },
+  {
+   "id": "ollama",
+   "name": "Ollama (self-hosted)",
+   "base_url_env": "OLLAMA_BASE_URL",
+   "base_url": "http://127.0.0.1:11434/v1",
+   "key_env": "",
+   "capabilities": [
+    "llm",
+    "ocr"
+   ],
+   "self_hosted": true,
+   "blurb": "Open-weights models running on our own server: no key, no data leaves the host.",
+   "docs": "https://ollama.com/library",
+   "suggested": {
+    "llm": [
+     "qwen2.5:1.5b",
+     "qwen2.5:7b",
+     "llama3.2:3b"
+    ],
+    "ocr": [
+     "qwen2.5vl:3b"
+    ]
+   }
+  }
  ],
  "pipelines": {
-  "llm": [{"integration": "groq", "model": "openai/gpt-oss-120b"}, {"integration": "openrouter", "model": "openai/gpt-oss-20b:free"}, {"integration": "gemini", "model": "gemini-2.5-flash"}],
-  "ocr": [{"integration": "openrouter", "model": "qwen/qwen2.5-vl-72b-instruct:free"}, {"integration": "gemini", "model": "gemini-2.5-flash"}],
-  "stt": [{"integration": "groq", "model": "whisper-large-v3"}],
-  "tts": [{"integration": "groq", "model": "canopylabs/orpheus-v1-english", "voice": "troy"}]
+  "llm": [
+   {
+    "integration": "groq",
+    "model": "openai/gpt-oss-120b"
+   },
+   {
+    "integration": "openrouter",
+    "model": "openai/gpt-oss-120b"
+   },
+   {
+    "integration": "gemini",
+    "model": "gemini-2.5-flash"
+   }
+  ],
+  "ocr": [
+   {
+    "integration": "openrouter",
+    "model": "qwen/qwen2.5-vl-72b-instruct"
+   },
+   {
+    "integration": "gemini",
+    "model": "gemini-2.5-flash"
+   }
+  ],
+  "stt": [
+   {
+    "integration": "groq",
+    "model": "whisper-large-v3"
+   }
+  ],
+  "tts": [
+   {
+    "integration": "groq",
+    "model": "canopylabs/orpheus-v1-english",
+    "voice": "troy"
+   }
+  ]
  },
  "local": [
-  {"id": "llm-ollama-local", "capability": "llm", "kind": "openai_chat", "label": "Qwen2.5 1.5B on our server (Ollama)", "integration": "ollama", "model": "qwen2.5:1.5b", "timeout": 45, "max_tokens": 500, "open_source": true},
-  {"id": "ocr-paddle", "capability": "ocr", "kind": "rapidocr", "label": "PaddleOCR PP-OCR models (RapidOCR, ONNX)", "needs": "rapidocr_onnxruntime", "open_source": true},
-  {"id": "ocr-tesseract", "capability": "ocr", "kind": "tesseract", "label": "Tesseract", "needs": "pytesseract", "open_source": true},
-  {"id": "stt-faster-whisper", "capability": "stt", "kind": "faster_whisper", "label": "faster-whisper base.en", "model": "base.en", "needs": "faster_whisper", "open_source": true},
-  {"id": "stt-browser", "capability": "stt", "kind": "browser", "label": "The browser's own speech recognition", "open_source": false},
-  {"id": "tts-kokoro", "capability": "tts", "kind": "kokoro", "label": "Kokoro-82M (ONNX)", "voice": "af_heart", "needs": "kokoro_onnx", "open_source": true},
-  {"id": "tts-browser", "capability": "tts", "kind": "browser", "label": "The browser's own voice", "open_source": false}
- ]
+  {
+   "id": "llm-ollama-local",
+   "capability": "llm",
+   "kind": "openai_chat",
+   "label": "Qwen2.5 1.5B on our server (Ollama)",
+   "integration": "ollama",
+   "model": "qwen2.5:1.5b",
+   "timeout": 45,
+   "max_tokens": 500,
+   "open_source": true
+  },
+  {
+   "id": "ocr-paddle",
+   "capability": "ocr",
+   "kind": "rapidocr",
+   "label": "PaddleOCR PP-OCR models (RapidOCR, ONNX)",
+   "needs": "rapidocr_onnxruntime",
+   "open_source": true
+  },
+  {
+   "id": "ocr-tesseract",
+   "capability": "ocr",
+   "kind": "tesseract",
+   "label": "Tesseract",
+   "needs": "pytesseract",
+   "open_source": true
+  },
+  {
+   "id": "stt-faster-whisper",
+   "capability": "stt",
+   "kind": "faster_whisper",
+   "label": "faster-whisper base.en",
+   "model": "base.en",
+   "needs": "faster_whisper",
+   "open_source": true
+  },
+  {
+   "id": "stt-browser",
+   "capability": "stt",
+   "kind": "browser",
+   "label": "The browser's own speech recognition",
+   "open_source": false
+  },
+  {
+   "id": "tts-kokoro",
+   "capability": "tts",
+   "kind": "kokoro",
+   "label": "Kokoro-82M (ONNX)",
+   "voice": "af_heart",
+   "needs": "kokoro_onnx",
+   "open_source": true
+  },
+  {
+   "id": "tts-browser",
+   "capability": "tts",
+   "kind": "browser",
+   "label": "The browser's own voice",
+   "open_source": false
+  }
+ ],
+ "reference_prices_note": "Dollars per million tokens, input/output, as published by each provider; a starting point only: check the provider's pricing page and override under Models.",
+ "reference_prices": {
+  "openai": [
+   [
+    "gpt-4.1-nano",
+    0.1,
+    0.4
+   ],
+   [
+    "gpt-4.1-mini",
+    0.4,
+    1.6
+   ],
+   [
+    "gpt-4.1",
+    2.0,
+    8.0
+   ],
+   [
+    "gpt-4o-mini",
+    0.15,
+    0.6
+   ],
+   [
+    "gpt-4o",
+    2.5,
+    10.0
+   ],
+   [
+    "gpt-5-nano",
+    0.05,
+    0.4
+   ],
+   [
+    "gpt-5-mini",
+    0.25,
+    2.0
+   ],
+   [
+    "gpt-5",
+    1.25,
+    10.0
+   ],
+   [
+    "o4-mini",
+    1.1,
+    4.4
+   ]
+  ],
+  "anthropic": [
+   [
+    "claude-haiku",
+    1.0,
+    5.0
+   ],
+   [
+    "claude-3-5-haiku",
+    0.8,
+    4.0
+   ],
+   [
+    "claude-sonnet",
+    3.0,
+    15.0
+   ],
+   [
+    "claude-3-7-sonnet",
+    3.0,
+    15.0
+   ],
+   [
+    "claude-opus",
+    15.0,
+    75.0
+   ]
+  ],
+  "gemini": [
+   [
+    "gemini-2.5-flash-lite",
+    0.1,
+    0.4
+   ],
+   [
+    "gemini-2.5-flash",
+    0.3,
+    2.5
+   ],
+   [
+    "gemini-2.5-pro",
+    1.25,
+    10.0
+   ],
+   [
+    "gemini-2.0-flash-lite",
+    0.075,
+    0.3
+   ],
+   [
+    "gemini-2.0-flash",
+    0.1,
+    0.4
+   ]
+  ],
+  "deepseek": [
+   [
+    "deepseek-chat",
+    0.27,
+    1.1
+   ],
+   [
+    "deepseek-reasoner",
+    0.55,
+    2.19
+   ]
+  ],
+  "groq": [
+   [
+    "openai/gpt-oss-120b",
+    0.15,
+    0.75
+   ],
+   [
+    "openai/gpt-oss-20b",
+    0.1,
+    0.5
+   ],
+   [
+    "llama-3.3-70b",
+    0.59,
+    0.79
+   ],
+   [
+    "llama-3.1-8b",
+    0.05,
+    0.08
+   ],
+   [
+    "meta-llama/llama-4-scout",
+    0.11,
+    0.34
+   ],
+   [
+    "meta-llama/llama-4-maverick",
+    0.2,
+    0.6
+   ],
+   [
+    "qwen/qwen3-32b",
+    0.29,
+    0.59
+   ]
+  ],
+  "mistral": [
+   [
+    "mistral-small",
+    0.1,
+    0.3
+   ],
+   [
+    "mistral-medium",
+    0.4,
+    2.0
+   ],
+   [
+    "mistral-large",
+    2.0,
+    6.0
+   ],
+   [
+    "pixtral-12b",
+    0.15,
+    0.15
+   ],
+   [
+    "pixtral-large",
+    2.0,
+    6.0
+   ]
+  ],
+  "together": [
+   [
+    "meta-llama/Llama-3.3-70B",
+    0.88,
+    0.88
+   ],
+   [
+    "Qwen/Qwen2.5-72B",
+    1.2,
+    1.2
+   ],
+   [
+    "Qwen/Qwen2.5-VL-72B",
+    1.95,
+    8.0
+   ]
+  ],
+  "xai": [
+   [
+    "grok-3-mini",
+    0.3,
+    0.5
+   ],
+   [
+    "grok-3",
+    3.0,
+    15.0
+   ],
+   [
+    "grok-4",
+    3.0,
+    15.0
+   ]
+  ]
+ }
 }

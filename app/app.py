@@ -1115,6 +1115,51 @@ def admin_fetch_models(iid: str, x_admin_token: str = Header(default="")):
     return {"models": ids}
 
 
+@app.get("/admin/api/templates")
+def admin_templates():
+    return {"templates": providers.templates()}
+
+
+def _bad(fn, *a):
+    try:
+        return fn(*a)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/admin/api/providers/save")
+def admin_save_provider(spec: dict = Body(...)):
+    """Add a provider from the drawer (template or custom), or edit one when spec has id."""
+    _admin("")
+    iid = _bad(providers.save_provider, spec, spec.get("id"))
+    return {"id": iid, "integrations": providers.integrations()}
+
+
+@app.post("/admin/api/providers/connection-test")
+def admin_connection_test(spec: dict = Body(...)):
+    """Checks a provider before or after saving it; the key in the body is used once and not stored."""
+    _admin("")
+    return _bad(lambda: providers.connection_test(spec=spec) if not spec.get("id") else providers.connection_test(iid=spec["id"]))
+
+
+@app.put("/admin/api/integrations/{iid}/on")
+def admin_provider_on(iid: str, body: dict = Body(...)):
+    _admin("")
+    _bad(providers.set_provider_on, iid, bool(body.get("on")))
+    return {"integrations": providers.integrations()}
+
+
+@app.get("/admin/api/catalog")
+def admin_catalog():
+    return providers.catalog()
+
+
+@app.post("/admin/api/models/{iid}/test")
+def admin_test_model(iid: str, body: dict = Body(...)):
+    _admin("")
+    return _bad(providers.test_model, iid, str(body.get("model", "")))
+
+
 @app.get("/admin/api/integrations/{iid}/models")
 def admin_models(iid: str):
     return {"models": providers.models_of(iid)}

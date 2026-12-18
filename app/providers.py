@@ -27,6 +27,7 @@ import os
 import re
 import threading
 import time
+import urllib.error
 import urllib.request
 
 import tracing as tr
@@ -71,13 +72,17 @@ def _load():
     integ = {i["id"]: {**i, "custom": False} for i in d["integrations"]}
     for c in st.get("custom_integrations", []):
         integ[c["id"]] = {**c, "custom": True}
+    ov, off = st.get("overrides", {}), set(st.get("integ_off", []))
     for i in integ.values():
         if i.get("base_url_env") and os.environ.get(i["base_url_env"]):
             i["base_url"] = os.environ[i["base_url_env"]]
+        i.update({k: v for k, v in ov.get(i["id"], {}).items() if k in ("name", "base_url", "headers") and v is not None})
+        i["off"] = i["id"] in off
         i["models"] = st.get("models", {}).get(i["id"], [])
         i["models_at"] = st.get("models_at", {}).get(i["id"])
     pipes = {c: st.get("pipelines", {}).get(c, d["pipelines"].get(c, [])) for c in CAPABILITIES}
-    return {"integrations": integ, "pipelines": pipes, "local": d["local"], "disabled": set(st.get("disabled", []))}
+    return {"integrations": integ, "pipelines": pipes, "local": d["local"], "disabled": set(st.get("disabled", [])),
+            "added": set(st.get("added", [])), "removed": set(st.get("removed", [])), "ref_prices": d.get("reference_prices", {})}
 
 
 def _build():
@@ -92,7 +97,7 @@ def _build():
             p = {"id": pid, "capability": cap, "kind": KIND[cap], "slot": SLOTS[n], "role": SLOTS[n], "order": n + 1,
                  "integration": i["id"], "label": f"{i['name']} · {slot['model']}", "base_url": i["base_url"],
                  "model": slot["model"], "key_env": i.get("key_env", ""), "enabled": pid not in CONFIG["disabled"],
-                 "open_source": bool(i.get("self_hosted"))}
+                 "open_source": bool(i.get("self_hosted")), "headers": i.get("headers") or {}, "integ_off": i["off"]}
             if cap == "tts":
                 p["voice"] = slot.get("voice") or "alloy"
             out.append(p)
@@ -100,7 +105,7 @@ def _build():
             p = {**l, "slot": "open-source fallback", "role": "fallback", "order": 10 + n, "enabled": l["id"] not in CONFIG["disabled"]}
             if l.get("integration"):
                 i = CONFIG["integrations"][l["integration"]]
-                p.update(base_url=i["base_url"], key_env=i.get("key_env", ""))
+                p.update(base_url=i["base_url"], key_env=i.get("key_env", ""), headers=i.get("headers") or {}, integ_off=i["off"])
             out.append(p)
     return out
 
@@ -134,17 +139,48 @@ def get(pid):
 
 
 # ------------------------------------------------------------------ integrations
+def _is_added(i):
+    if i["id"] in CONFIG["removed"]:
+        return False
+    env = i.get("key_env", "")
+    used = any(sl.get("integration") == i["id"] for c in CAPABILITIES for sl in CONFIG["pipelines"][c][:3])
+    return bool(i.get("custom") or i["id"] in CONFIG["added"] or (env and os.environ.get(env)) or used or i.get("self_hosted"))
+
+
+def _key_hint(env):
+    v = os.environ.get(env, "") if env else ""
+    return ("••••" + v[-4:]) if len(v) >= 16 else ("••••" if v else "")
+
+
 def integrations():
+    st = _read_state()
+    kmeta, ptests = st.get("key_meta", {}), st.get("provider_tests", {})
     out = []
     for i in CONFIG["integrations"].values():
         env = i.get("key_env", "")
         connected = (not env) or bool(os.environ.get(env))
         used = [f"{SLOTS[n]} {c}" for c in CAPABILITIES for n, s in enumerate(CONFIG["pipelines"][c][:3]) if s.get("integration") == i["id"]]
         used += [f"open-source fallback {l['capability']}" for l in CONFIG["local"] if l.get("integration") == i["id"]]
+        meta = st.get("models_meta", {}).get(i["id"], {})
         out.append({k: v for k, v in i.items() if k != "models"} | {
-            "connected": connected, "key_set": bool(env and os.environ.get(env)),
-            "key_source": _key_source(env), "models_count": len(i.get("models", [])), "used_in": used})
+            "connected": connected, "key_set": bool(env and os.environ.get(env)), "key_hint": _key_hint(env),
+            "key_updated": kmeta.get(env, {}).get("at") if env else None,
+            "key_source": _key_source(env), "models_count": len(i.get("models", [])),
+            "vision_count": sum(1 for m in meta.values() if m.get("vision") is True),
+            "used_in": used, "added": _is_added(i), "last_test": ptests.get(i["id"])})
     return sorted(out, key=lambda x: (not x["used_in"], not x["connected"], x["custom"], x["name"].lower()))
+
+
+def templates():
+    """The catalog the Add provider drawer offers: every built-in provider plus Custom."""
+    return [{"id": i["id"], "name": i["name"], "base_url": i["base_url"], "key_env": i.get("key_env", ""), "docs": i.get("docs"),
+             "blurb": i.get("blurb", ""), "capabilities": i["capabilities"], "self_hosted": bool(i.get("self_hosted")),
+             "added": _is_added(i), "prices": "provider" if i["id"] == "openrouter" else ("free" if i.get("self_hosted") else "reference")}
+            for i in _defaults_integrations()]
+
+
+def _defaults_integrations():
+    return [CONFIG["integrations"][i["id"]] for i in _defaults()["integrations"] if i["id"] in CONFIG["integrations"]]
 
 
 def _key_source(env):
@@ -180,50 +216,167 @@ def add_integration(spec):
 
 
 def remove_integration(iid):
+    """Custom providers are deleted; built-in ones go back to the catalog. Either way their console key and
+    pipeline stages are cleared."""
+    i = CONFIG["integrations"].get(iid)
+    if not i:
+        raise ValueError("no such provider")
+    if i.get("key_env") and i["key_env"] in _read_secrets() and not any(
+            o.get("key_env") == i["key_env"] for o in CONFIG["integrations"].values() if o["id"] != iid):
+        clear_secret(i["key_env"])
     with _lock:
-        i = CONFIG["integrations"].get(iid)
-        if not i or not i.get("custom"):
-            raise ValueError("only integrations added in the console can be removed")
         st = _read_state()
         pipes = {c: [s for s in CONFIG["pipelines"][c] if s.get("integration") != iid] for c in CAPABILITIES}
-        _save(custom_integrations=[c for c in st.get("custom_integrations", []) if c["id"] != iid], pipelines=pipes)
+        changes = {"pipelines": pipes, "added": [x for x in st.get("added", []) if x != iid]}
+        if i.get("custom"):
+            changes["custom_integrations"] = [c for c in st.get("custom_integrations", []) if c["id"] != iid]
+        else:
+            changes["removed"] = sorted(set(st.get("removed", [])) | {iid})
+        _save(**changes)
         _reload()
 
 
+def _clean_headers(h):
+    out = {}
+    for k, v in (h or {}).items():
+        k, v = str(k).strip(), str(v).strip()
+        if not k:
+            continue
+        if not re.match(r"^[A-Za-z0-9-]{1,64}$", k) or len(v) > 512 or any(c in v for c in "\r\n"):
+            raise ValueError(f"header {k!r} is not valid")
+        if k.lower() in ("authorization", "x-api-key"):
+            raise ValueError("put the key in the API key field, not in a header")
+        out[k] = v
+    return out
+
+
+def save_provider(spec, iid=None):
+    """Add or edit a provider from the drawer: template or custom, name, base URL, key, extra headers."""
+    name = str(spec.get("name", "")).strip()
+    base = str(spec.get("base_url", "")).strip().rstrip("/")
+    key = str(spec.get("key", "") or "").strip()
+    headers = _clean_headers(spec.get("headers"))
+    if base and not re.match(r"^https?://[^\s/]+", base):
+        raise ValueError("base URL must start with http:// or https://")
+    template = iid or spec.get("template") or "custom"
+    if template == "custom":
+        if not name or not base:
+            raise ValueError("name and base URL are required")
+        slug = re.sub(r"[^A-Z0-9]+", "_", name.upper()).strip("_")[:30] or "CUSTOM"
+        iid = add_integration({"name": name, "base_url": base, "key_env": f"{slug}_API_KEY" if key else "",
+                               "capabilities": spec.get("capabilities") or ["llm"]})
+    elif template not in CONFIG["integrations"]:
+        raise ValueError("unknown provider")
+    else:
+        iid = template
+    i = CONFIG["integrations"][iid]
+    with _lock:
+        st = _read_state()
+        ov = st.get("overrides", {})
+        if i.get("custom"):
+            custom = st.get("custom_integrations", [])
+            for c in custom:
+                if c["id"] == iid:
+                    c.update(name=name or c["name"], base_url=base or c["base_url"], headers=headers)
+                    if spec.get("capabilities"):
+                        c["capabilities"] = [x for x in spec["capabilities"] if x in CAPABILITIES] or c["capabilities"]
+            _save(custom_integrations=custom)
+        else:
+            d = next(x for x in _defaults()["integrations"] if x["id"] == iid)
+            ov[iid] = {"name": name if name and name != d["name"] else None,
+                       "base_url": base if base and base != d["base_url"] else None, "headers": headers}
+            _save(overrides=ov, added=sorted(set(st.get("added", [])) | {iid}),
+                  removed=[x for x in st.get("removed", []) if x != iid])
+        _reload()
+    i = CONFIG["integrations"][iid]
+    if key:
+        if not i.get("key_env"):   # a custom provider that had no key until now
+            with _lock:
+                st = _read_state()
+                custom = st.get("custom_integrations", [])
+                for c in custom:
+                    if c["id"] == iid:
+                        c["key_env"] = re.sub(r"[^A-Z0-9]+", "_", c["name"].upper()).strip("_")[:30] + "_API_KEY"
+                _save(custom_integrations=custom)
+                _reload()
+            i = CONFIG["integrations"][iid]
+        set_secret(i["key_env"], key)
+    try:
+        fetch_models(iid)
+    except ValueError:
+        pass
+    return iid
+
+
+def set_provider_on(iid, on):
+    if iid not in CONFIG["integrations"]:
+        raise ValueError("no such provider")
+    with _lock:
+        off = set(_read_state().get("integ_off", []))
+        off = off - {iid} if on else off | {iid}
+        _save(integ_off=sorted(off))
+        _reload()
+
+
+_VISION_HINT = re.compile(r"vision|-vl|vl-|gpt-4o|gpt-4\.1|gpt-5|claude|gemini|pixtral|llama-4|grok-4|grok-2-vision|gemma-3|llava|qwen2\.5vl|mistral-medium|mistral-small-3", re.I)
+
+
+def _list_models(base, key, headers=None):
+    """GET {base}/models. Returns (http_status, {model_id: meta}) and raises on a network failure."""
+    h = {"Accept": "application/json", "User-Agent": "lanesure-console", **(headers or {})}
+    if key:
+        h["Authorization"] = f"Bearer {key}"
+    if "anthropic.com" in base:
+        h.update({"x-api-key": key, "anthropic-version": "2023-06-01"})
+    req = urllib.request.Request(base.rstrip("/") + "/models", headers=h)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            data, code = json.load(r), r.status
+    except urllib.error.HTTPError as e:
+        return e.code, {}
+    rows = data.get("data", data.get("models", [])) if isinstance(data, dict) else data
+    meta = {}
+    for m in rows or []:
+        if not isinstance(m, dict):
+            m = {"id": str(m)}
+        mid = re.sub(r"^models/", "", m.get("id") or m.get("name") or "")
+        if not mid:
+            continue
+        pr, arch = m.get("pricing") or {}, m.get("architecture") or {}
+        row = {"ctx": m.get("context_length") or m.get("context_window") or m.get("max_context_length") or m.get("inputTokenLimit"),
+               "name": m.get("display_name") or m.get("name") or mid}
+        try:   # OpenRouter publishes prices per token; we keep them per million tokens
+            pin, pout = round(float(pr["prompt"]) * 1e6, 4), round(float(pr["completion"]) * 1e6, 4)
+            if pin >= 0 and pout >= 0:   # OpenRouter's routers publish -1: the price depends on the model it picks
+                row["in"], row["out"] = pin, pout
+        except (KeyError, TypeError, ValueError):
+            pass
+        mods = arch.get("input_modalities") or ([arch["modality"].split("->")[0]] if arch.get("modality") else None)
+        if mods:
+            row["vision"] = any("image" in x for x in mods)
+        else:
+            row["vision"] = "likely" if _VISION_HINT.search(mid) else None
+        meta[mid] = row
+    return code, meta
+
+
 def fetch_models(iid):
-    """Asks the service which models it offers (GET {base}/models) and keeps the list for the pipeline editor."""
+    """Asks the service which models it offers (GET {base}/models) and keeps the list, prices and image support."""
     i = CONFIG["integrations"].get(iid)
     if not i:
         raise ValueError("no such integration")
     env = i.get("key_env", "")
     key = os.environ.get(env, "") if env else ""
     if env and not key:
-        raise ValueError(f"set {env} first")
-    headers = {"Accept": "application/json", "User-Agent": "lanesure-console"}
-    if key:
-        headers["Authorization"] = f"Bearer {key}"
-    if "anthropic.com" in i["base_url"]:
-        headers.update({"x-api-key": key, "anthropic-version": "2023-06-01"})
+        raise ValueError(f"save the API key first")
     try:
-        with urllib.request.urlopen(urllib.request.Request(i["base_url"] + "/models", headers=headers), timeout=20) as r:
-            data = json.load(r)
+        code, meta = _list_models(i["base_url"], key, i.get("headers"))
     except Exception as e:
-        raise ValueError(f"could not list models: {type(e).__name__}: {str(e)[:120]}")
-    rows = data.get("data", data.get("models", [])) if isinstance(data, dict) else data
-    meta = {}
-    for m in rows:
-        if not isinstance(m, dict):
-            m = {"id": str(m)}
-        mid = re.sub(r"^models/", "", m.get("id") or m.get("name") or "")
-        if not mid:
-            continue
-        pr = m.get("pricing") or {}
-        row = {"ctx": m.get("context_length") or m.get("context_window") or m.get("max_context_length"), "name": m.get("name") or mid}
-        try:   # OpenRouter publishes prices per token; we keep them per million tokens
-            row["in"], row["out"] = round(float(pr["prompt"]) * 1e6, 4), round(float(pr["completion"]) * 1e6, 4)
-        except (KeyError, TypeError, ValueError):
-            pass
-        meta[mid] = row
+        raise ValueError(f"could not reach {i['base_url']}: {type(e).__name__}")
+    if code in (401, 403):
+        raise ValueError(f"the provider rejected the key (HTTP {code})")
+    if code != 200 or not meta:
+        raise ValueError(f"no models listed (HTTP {code})")
     ids = sorted(meta)[:3000]
     with _lock:
         st = _read_state()
@@ -231,6 +384,137 @@ def fetch_models(iid):
               models_meta={**st.get("models_meta", {}), iid: {k: meta[k] for k in ids}})
         _reload()
     return ids
+
+
+SAMPLE_CLAUSE = ("LaneSure Private Car Policy, clause 7.2: Theft of the vehicle must be reported to the police and to "
+                 "LaneSure within 48 hours of discovery. The claim needs the FIR, both keys and the RC book.")
+SAMPLE_Q = "Within how many hours must a theft be reported to LaneSure? Answer in one sentence and cite the clause."
+SAMPLE_OCR = ("CL-26-0001184", "45,250", "12-03-2026")
+
+
+def _sample_image():
+    from PIL import Image, ImageDraw, ImageFont
+    img = Image.new("RGB", (760, 230), "white")
+    d = ImageDraw.Draw(img)
+    try:
+        f = ImageFont.truetype("DejaVuSans.ttf", 30)
+    except Exception:
+        try:
+            f = ImageFont.truetype("arial.ttf", 30)
+        except Exception:
+            f = ImageFont.load_default()
+    for n, line in enumerate(["LaneSure garage estimate", f"Claim no: {SAMPLE_OCR[0]}", f"Estimate total: Rs {SAMPLE_OCR[1]}",
+                              f"Date of loss: {SAMPLE_OCR[2]}"]):
+        d.text((24, 18 + n * 50), line, fill="black", font=f)
+    b = io.BytesIO()
+    img.save(b, "PNG")
+    return b.getvalue()
+
+
+def _cheapest_chat_model(iid, models):
+    i = CONFIG["integrations"][iid]
+    pref = i.get("suggested", {}).get("llm", [])
+    for m in pref:
+        if m in models or not models:
+            return m
+    priced = sorted((price_of(iid, m)[0] + price_of(iid, m)[1], m) for m in models if price_of(iid, m)[2] != "unknown")
+    return priced[0][1] if priced else (sorted(models)[0] if models else None)
+
+
+def connection_test(spec=None, iid=None):
+    """The drawer's checklist: reach the base URL, key accepted, models found, answer a sample claims question."""
+    if iid:
+        i = CONFIG["integrations"].get(iid)
+        if not i:
+            raise ValueError("no such provider")
+        base, headers = i["base_url"], i.get("headers") or {}
+        key = os.environ.get(i.get("key_env", ""), "") if i.get("key_env") else ""
+        tid = iid
+    else:
+        tpl = CONFIG["integrations"].get(spec.get("template") or "")
+        base = (spec.get("base_url") or (tpl or {}).get("base_url") or "").strip().rstrip("/")
+        headers = _clean_headers(spec.get("headers"))
+        key = (spec.get("key") or "").strip() or (os.environ.get(tpl.get("key_env", ""), "") if tpl and tpl.get("key_env") else "")
+        tid = tpl["id"] if tpl else "custom"
+        if not re.match(r"^https?://[^\s/]+", base):
+            raise ValueError("base URL must start with http:// or https://")
+    steps = [{"step": "Reach the base URL"}, {"step": "Key accepted"}, {"step": "Models found"}, {"step": "Answer a sample claims question"}]
+    def done(n, ok, detail):
+        steps[n].update(ok=ok, detail=detail)
+    t = time.time()
+    try:
+        code, meta = _list_models(base, key, headers)
+        done(0, True, f"answered in {int((time.time() - t) * 1000)} ms")
+    except Exception as e:
+        done(0, False, f"{type(e).__name__}: {str(e)[:100]}")
+        return {"ok": False, "steps": steps}
+    if code in (401, 403):
+        done(1, False, f"rejected (HTTP {code})" if key else "this provider needs a key")
+        return {"ok": False, "steps": steps}
+    done(1, True, "accepted" if key else "no key needed")
+    if code != 200 or not meta:
+        done(2, False, f"no models listed (HTTP {code})")
+        return {"ok": False, "steps": steps}
+    vis = sum(1 for m in meta.values() if m.get("vision") is True)
+    done(2, True, f"{len(meta)} models" + (f", {vis} read images" if vis else ""))
+    model = _cheapest_chat_model(tid, list(meta)) if tid in CONFIG["integrations"] else sorted(meta)[0]
+    free = [m for m in meta if m.endswith(":free")]
+    if tid == "openrouter" and free:
+        model = next((m for m in CONFIG["integrations"]["openrouter"].get("suggested", {}).get("llm", []) if m in free), free[0])
+    p = {"id": "connection-test", "capability": "llm", "kind": "openai_chat", "base_url": base, "model": model,
+         "key_env": "", "headers": headers, "timeout": 45, "max_tokens": 120}
+    t = time.time()
+    try:
+        from openai import OpenAI
+        out = OpenAI(base_url=base, api_key=key or "none", timeout=45, max_retries=0, default_headers=headers or None
+                     ).chat.completions.create(model=model, temperature=0, max_tokens=200, messages=[
+                         {"role": "system", "content": "Answer only from this clause.\n" + SAMPLE_CLAUSE}, {"role": "user", "content": SAMPLE_Q}])
+        text = (out.choices[0].message.content or "").strip()
+        done(3, "48" in text, f"{model} · {int((time.time() - t) * 1000)} ms · " + (text[:90] or "empty reply"))
+    except Exception as e:
+        done(3, False, f"{model}: {type(e).__name__}: {str(e)[:100]}")
+    res = {"ok": all(x.get("ok") for x in steps), "steps": steps, "at": int(time.time())}
+    if iid:
+        with _lock:
+            st = _read_state()
+            _save(provider_tests={**st.get("provider_tests", {}), iid: {"ok": res["ok"], "at": res["at"]}})
+    return res
+
+
+def test_model(iid, model):
+    """Runs one model on a sample claims question, or on a sample garage estimate image if it reads images."""
+    i = CONFIG["integrations"].get(iid)
+    if not i or not model:
+        raise ValueError("unknown provider or model")
+    meta = _read_state().get("models_meta", {}).get(iid, {}).get(model, {})
+    vision = meta.get("vision") in (True, "likely") or model in i.get("suggested", {}).get("ocr", [])
+    p = {"id": f"test-{iid}", "capability": "ocr" if vision else "llm", "kind": "openai_vision" if vision else "openai_chat",
+         "integration": iid, "label": f"{i['name']} · {model}", "slot": "model test", "base_url": i["base_url"], "model": model,
+         "key_env": i.get("key_env", ""), "headers": i.get("headers") or {}, "timeout": 60, "max_tokens": 400}
+    t = time.time()
+    try:
+        if vision:
+            text = ocr_vision(p, {"image": _sample_image()})
+            hits = sum(1 for x in SAMPLE_OCR if x in text)
+            verdict = "right" if hits == 3 else ("partly right" if hits else "wrong")
+            detail = f"read {hits} of 3 fields from a sample garage estimate"
+        else:
+            text = llm_openai(p, {"system": "Answer only from this clause.\n" + SAMPLE_CLAUSE, "user": SAMPLE_Q, "max_tokens": 400})
+            verdict = "right" if "48" in text else ("wrong" if text.strip() else "failed")
+            detail = text.strip()[:120] or "empty reply: a thinking model may have spent its token budget thinking"
+        ms = int((time.time() - t) * 1000)
+        _record(p, True, ms)
+    except Exception as e:
+        ms = int((time.time() - t) * 1000)
+        _record(p, False, ms, f"{type(e).__name__}: {str(e)[:120]}")
+        verdict, detail = "failed", f"{type(e).__name__}: {str(e)[:120]}"
+    row = {"verdict": verdict, "detail": detail, "ms": ms, "kind": "image" if vision else "chat", "at": int(time.time())}
+    with _lock:
+        st = _read_state()
+        tests = st.get("model_tests", {})
+        tests.setdefault(iid, {})[model] = row
+        _save(model_tests=tests)
+    return row
 
 
 # ------------------------------------------------------------------ models, prices, usage and cost
@@ -258,11 +542,51 @@ def price_of(iid, model):
     st = _read_state()
     p = st.get("prices", {}).get(iid, {}).get(model)
     if p:
-        return float(p["in"]), float(p["out"]), "set in console"
+        return float(p["in"]), float(p["out"]), "set by you"
     m = st.get("models_meta", {}).get(iid, {}).get(model, {})
-    if "in" in m:
-        return m["in"], m["out"], "from the provider"
+    if "in" in m and m["in"] >= 0 and m["out"] >= 0:
+        return m["in"], m["out"], "provider"
+    for prefix, pin, pout in sorted(CONFIG["ref_prices"].get(iid, []), key=lambda r: -len(r[0])):
+        if model.lower().startswith(prefix.lower()):
+            return float(pin), float(pout), "reference"
     return 0.0, 0.0, "unknown"
+
+
+def _tokens_per_answer():
+    """Average tokens per successful chat call from the ledger; a typical retrieval answer until there is data."""
+    rows = [r for r in _ledger if r["ok"] and r["cap"] == "llm" and r["in"]]
+    if len(rows) >= 3:
+        return sum(r["in"] for r in rows) / len(rows), sum(r["out"] for r in rows) / len(rows), True
+    return 1800, 250, False
+
+
+def catalog():
+    st = _read_state()
+    tin, tout, measured = _tokens_per_answer()
+    tests = st.get("model_tests", {})
+    rows = []
+    for i in CONFIG["integrations"].values():
+        if not _is_added(i) or not set(i["capabilities"]) & {"llm", "ocr"}:
+            continue
+        meta, prices = st.get("models_meta", {}).get(i["id"], {}), st.get("prices", {}).get(i["id"], {})
+        names = list(dict.fromkeys([m for c in ("llm", "ocr") for m in i.get("suggested", {}).get(c, [])] + list(prices) + i.get("models", [])))
+        used = {}
+        for c in ("llm", "ocr"):
+            for n, sl in enumerate(CONFIG["pipelines"][c][:3]):
+                if sl.get("integration") == i["id"]:
+                    used.setdefault(sl["model"], []).append(f"{('Chat' if c == 'llm' else 'OCR')} {SLOTS[n]}")
+        for m in names:
+            pin, pout, src = price_of(i["id"], m)
+            mm = meta.get(m, {})
+            vision = mm.get("vision")
+            if vision is None and m in i.get("suggested", {}).get("ocr", []):
+                vision = "likely"
+            per = (tin * pin + tout * pout) / 1e6
+            rows.append({"integration": i["id"], "provider": i["name"], "model": m, "name": mm.get("name") or m, "ctx": mm.get("ctx"),
+                         "vision": vision, "in": pin, "out": pout, "price_source": src, "per_answer": round(per, 6),
+                         "per_1k": round(per * 1000, 4), "test": tests.get(i["id"], {}).get(m), "used_in": used.get(m, []),
+                         "listed": m in meta, "provider_off": i["off"], "connected": (not i.get("key_env")) or bool(os.environ.get(i["key_env"]))})
+    return {"models": rows, "tokens_per_answer": {"in": int(tin), "out": int(tout), "measured": measured}}
 
 
 def set_price(iid, model, pin, pout):
@@ -444,6 +768,8 @@ def set_secret(name, value):
         d[name] = value
         _write_secrets(d)
         _apply(name, value)
+        st = _read_state()
+        _save(key_meta={**st.get("key_meta", {}), name: {"at": int(time.time())}})
         for p in PROVIDERS:                      # a new key deserves a fresh try: close its providers' circuits
             if p.get("key_env") == name:
                 _health.pop(p["id"], None)
@@ -498,6 +824,8 @@ def status(p):
     except NotAvailable as e:
         ready, why = False, str(e)
     i = CONFIG["integrations"].get(p.get("integration") or "")
+    if ready and p.get("integ_off"):
+        ready, why = False, "provider switched off"
     if ready and i and i.get("self_hosted") and not _reachable(p["base_url"]):
         ready, why = False, f"model server not reachable at {p['base_url']}"
     if ready and p.get("needs"):
@@ -520,6 +848,9 @@ def run(capability, payload, only=None):
         h = _health.setdefault(p["id"], {"calls": 0, "failures": 0, "streak": 0})
         if not only and h.get("open_until", 0) > time.time():
             tr.event("provider", capability=capability, provider=p["id"], outcome="skipped: circuit open")
+            continue
+        if p.get("integ_off"):
+            tr.event("provider", capability=capability, provider=p["id"], outcome="skipped: provider switched off")
             continue
         i = CONFIG["integrations"].get(p.get("integration") or "")
         if i and i.get("self_hosted") and not _reachable(p["base_url"]):
@@ -559,7 +890,8 @@ def _note_usage(resp):
 
 def _openai(p, timeout=40):
     from openai import OpenAI
-    return OpenAI(base_url=p["base_url"], api_key=_key(p), timeout=p.get("timeout", timeout), max_retries=0)
+    return OpenAI(base_url=p["base_url"], api_key=_key(p), timeout=p.get("timeout", timeout), max_retries=0,
+                  default_headers=p.get("headers") or None)
 
 
 def llm_openai(p, payload):

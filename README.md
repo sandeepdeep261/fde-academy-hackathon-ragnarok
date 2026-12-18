@@ -73,8 +73,13 @@ An admin cockpit for the team that would run the assistant, at `/admin`. It has 
 - **Dashboard**: documents and chunks, providers connected, AI calls and spend today, which provider serves each job right now, and the scorecard with and without AI.
 - **AI Management**:
   - **Pipeline**: for chat and for OCR, choose primary, secondary and tertiary providers and models. After those come the open-source engines on our own server (Qwen2.5 1.5B through Ollama; PaddleOCR models and Tesseract), then the rules engine, which needs no model. Failing or paused stages are shown as alerts, and each stage has Test, an on/off switch, call counts and a circuit breaker.
-  - **Providers**: OpenRouter, Groq, OpenAI, Anthropic Claude, DeepSeek, Gemini, Mistral, Together, xAI, Ollama, plus any custom OpenAI-compatible endpoint. Keys are write-only: never shown again, only whether they are set. **Fetch models** lists what the provider offers.
-  - **Models**: every model with context size and price per million tokens. OpenRouter prices come in with the model list; other prices are set here.
+  - **Providers**: a card per provider shows its models, how many read images, when they were synced, the key's last 4 characters and when it was saved, and where the provider is used. Each card has an on/off switch, Test, Sync models, Edit and Remove. **Add provider** is a 3-step drawer:
+    1. Pick OpenRouter, OpenAI, Anthropic Claude, Google Gemini, DeepSeek, Groq, Mistral, xAI, Together, Ollama or Custom (any OpenAI-compatible server).
+    2. Enter name, base URL, key and any extra headers, then run a connection test: reach the base URL, key accepted, models found, and the cheapest suitable model answers a sample claims question.
+    3. The provider is saved and its models come in.
+
+    Keys are stored on the server and never sent back; only the last 4 characters are shown.
+  - **Models**: every model from every provider in one catalog, filterable by provider, image reading, tested, free and in use, and sortable by cost. Each model shows its price per million tokens, where that price came from, and its cost per answer and per 1,000 answers. Prices come from the provider (OpenRouter), from a reference list, or are set by you. **Test** runs the model on a sample claims question, or on a sample garage estimate image if it reads images, and records right, partly right, wrong or failed.
   - **Traces**: every AI call, with provider, model, stage, latency, tokens, cost and the error if it failed.
   - **Costs**: spend today and in total, tokens, failure rate and latency, by provider and model.
 - **Integrations**: voice in and out, Groq first, then faster-whisper and Kokoro on our server, then the browser's own speech. It also lists the data sources: the claims database (read-only, with row counts), the document repository and the search models.

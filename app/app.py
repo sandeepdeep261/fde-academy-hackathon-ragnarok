@@ -1089,6 +1089,14 @@ def _sign(user, expires):
     return f"{body}.{sig}"
 _login_fails = {}  # client ip -> [timestamps]
 OPEN_ADMIN_API = {"/admin/api/login", "/admin/api/logout", "/admin/api/me"}
+# The built-in admin / LaneSure@2026 login is shown on the sign-in page so anyone testing the hackathon build can
+# get in. It lasts only until a password is set (in Settings or as ADMIN_PASSWORD); SHOW_LOGIN=off hides it and
+# limits the built-in password to localhost.
+SHOW_LOGIN = os.environ.get("SHOW_LOGIN", "on").lower() not in ("off", "0", "false", "no")
+
+
+def _builtin_login():
+    return _auth_record() is None and "ADMIN_PASSWORD" not in os.environ
 
 
 def _pw_hash(pw, salt):
@@ -1155,7 +1163,7 @@ def admin_login(body: Login, request: Request):
     recent = [t for t in _login_fails.get(ip, []) if time.time() - t < 300]
     if len(recent) >= 5:
         raise HTTPException(status_code=429, detail="too many attempts: wait 5 minutes")
-    if _auth_record() is None and "ADMIN_PASSWORD" not in os.environ and not _is_local(request):
+    if _builtin_login() and not SHOW_LOGIN and not _is_local(request):
         # the built-in password is printed in the public repository: on a public URL it must not open the console
         raise HTTPException(status_code=403, detail="the built-in password works only on localhost: set ADMIN_PASSWORD on the server")
     if not _check_login(body.username.strip(), body.password):
@@ -1183,7 +1191,9 @@ def admin_logout(request: Request):
 def admin_me(request: Request):
     s = _session(request)
     if not s:
-        raise HTTPException(status_code=401, detail="sign in required")
+        return JSONResponse({"detail": "sign in required",
+                             "login": {"username": DEFAULT_USER, "password": DEFAULT_PASSWORD} if SHOW_LOGIN and _builtin_login() else None},
+                            status_code=401)
     return {"user": s["user"], "default_password": _auth_record() is None and "ADMIN_PASSWORD" not in os.environ}
 
 

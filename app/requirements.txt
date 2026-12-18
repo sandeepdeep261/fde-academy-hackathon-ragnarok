@@ -1,5 +1,12 @@
 fastapi
 uvicorn
-pypdf
+python-multipart
 rank-bm25
 openai
+pymupdf
+pdfplumber
+openpyxl
+pocketsphinx
+pillow
+# Optional, for hybrid retrieval with embeddings (large download). Without it the assistant uses BM25 only.
+# sentence-transformers

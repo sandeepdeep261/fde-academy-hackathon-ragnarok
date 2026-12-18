@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LaneSure claims desk</title>
+<style>
+  :root { --ink:#1b2430; --muted:#5b6675; --line:#dde3ea; --accent:#0b5cad; --bg:#f6f8fb; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width:820px; margin:32px auto; padding:0 20px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  p.sub { color:var(--muted); margin:0 0 20px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:14px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  textarea { width:100%; min-height:70px; font:inherit; padding:10px; border:1px solid var(--line); border-radius:8px; }
+  select, input { font:inherit; padding:8px; border:1px solid var(--line); border-radius:8px; }
+  button { font:inherit; padding:9px 16px; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+  button.ghost { background:#fff; color:var(--accent); }
+  button.rec { background:#c0392b; border-color:#c0392b; }
+  .answer { font-size:17px; white-space:pre-wrap; }
+  .value { display:inline-block; margin-top:8px; padding:3px 10px; border-radius:20px; background:#e8f0fb; color:var(--accent); font-weight:600; }
+  .refused { background:#fdecea; color:#a33; }
+  ul.src { margin:8px 0 0; padding-left:18px; color:var(--muted); font-size:14px; }
+  .muted { color:var(--muted); font-size:13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>LaneSure claims desk assistant</h1>
+  <p class="sub">Ask by typing or by voice. Every answer names its source, down to the clause. API docs at <a href="/docs">/docs</a>.</p>
+  <div class="card">
+    <div class="row" style="margin-bottom:10px">
+      <label>Role <select id="role">
+        <option value="claims_executive">Claims executive (ST-003)</option>
+        <option value="claims_manager">Claims manager (ST-031)</option>
+        <option value="customer">Customer</option></select></label>
+      <label>User ID <input id="uid" value="ST-003" size="10"></label>
+    </div>
+    <textarea id="q" placeholder="e.g. Work out the payable amount on claim CL-26-0004802"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="ask">Ask</button>
+      <button id="mic" class="ghost">🎤 Ask by voice</button>
+      <label class="muted"><input type="checkbox" id="speak" checked> Read the answer aloud</label>
+    </div>
+    <div id="status" class="muted" style="margin-top:6px"></div>
+  </div>
+  <div class="card" id="out" hidden>
+    <div class="answer" id="answer"></div>
+    <span class="value" id="value" hidden></span>
+    <ul class="src" id="sources"></ul>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const conv = "web-" + Math.random().toString(36).slice(2, 8);
+$("role").onchange = () => { $("uid").value = {claims_executive:"ST-003", claims_manager:"ST-031", customer:"CU-11971"}[$("role").value]; };
+
+async function ask(text) {
+  if (!text.trim()) return;
+  $("status").textContent = "Thinking…";
+  const r = await fetch("/ask", {method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({question:text, user:{id:$("uid").value, role:$("role").value}, conversation_id:conv})});
+  const j = await r.json();
+  $("out").hidden = false;
+  $("answer").textContent = j.answer;
+  const v = $("value");
+  v.hidden = j.value === null && !j.refused;
+  v.textContent = j.refused ? "Declined" : String(j.value);
+  v.className = "value" + (j.refused ? " refused" : "");
+  $("sources").innerHTML = (j.sources || []).map(s => `<li>${s.replace(/</g, "&lt;")}</li>`).join("");
+  $("status").textContent = "";
+  if ($("speak").checked && "speechSynthesis" in window) {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(j.answer.replace(/₹/g, "rupees "));
+    u.lang = "en-IN";
+    speechSynthesis.speak(u);
+  }
+}
+$("ask").onclick = () => ask($("q").value);
+
+// Voice in: the browser's speech recognition when it has one (Chrome), else record and send to /transcribe (Whisper).
+let rec = null, media = null, chunks = [];
+$("mic").onclick = async () => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SR) {
+    const s = new SR(); s.lang = "en-IN"; s.interimResults = false;
+    $("mic").classList.add("rec"); $("status").textContent = "Listening…";
+    s.onresult = e => { const t = e.results[0][0].transcript; $("q").value = t; ask(t); };
+    s.onend = () => { $("mic").classList.remove("rec"); };
+    s.start();
+    return;
+  }
+  if (media && media.state === "recording") { media.stop(); return; }
+  const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+  media = new MediaRecorder(stream); chunks = [];
+  media.ondataavailable = e => chunks.push(e.data);
+  media.onstop = async () => {
+    $("mic").classList.remove("rec"); $("status").textContent = "Transcribing…";
+    const fd = new FormData(); fd.append("file", new Blob(chunks, {type:"audio/webm"}), "q.webm");
+    const j = await (await fetch("/transcribe", {method:"POST", body:fd})).json();
+    $("q").value = j.text || ""; ask(j.text || "");
+  };
+  media.start(); $("mic").classList.add("rec"); $("status").textContent = "Recording… click again to stop";
+};
+</script>
+</body>
+</html>

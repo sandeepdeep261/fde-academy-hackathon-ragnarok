@@ -70,36 +70,56 @@ async function ask(text) {
   v.className = "value" + (j.refused ? " refused" : "");
   $("sources").innerHTML = (j.sources || []).map(s => `<li>${s.replace(/</g, "&lt;")}</li>`).join("");
   $("status").textContent = "";
-  if ($("speak").checked && "speechSynthesis" in window) {
+  if ($("speak").checked) speak(j.answer);
+}
+
+// Voice out: the server's tts chain (Groq, then Kokoro, as set in /admin); the browser speaks if both fail.
+let player = null;
+async function speak(text) {
+  const say = text.replace(/₹/g, "rupees ");
+  try {
+    const r = await fetch("/tts", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({text: say})});
+    if (r.status === 200) {
+      if (player) player.pause();
+      player = new Audio(URL.createObjectURL(await r.blob()));
+      $("status").textContent = "Speaking (" + (r.headers.get("X-Provider") || "server") + ")";
+      player.onended = () => { $("status").textContent = ""; };
+      return player.play();
+    }
+  } catch (e) {}
+  if ("speechSynthesis" in window) {
     speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(j.answer.replace(/₹/g, "rupees "));
-    u.lang = "en-IN";
-    speechSynthesis.speak(u);
+    const u = new SpeechSynthesisUtterance(say); u.lang = "en-IN"; speechSynthesis.speak(u);
   }
 }
 $("ask").onclick = () => ask($("q").value);
 
-// Voice in: the browser's speech recognition when it has one (Chrome), else record and send to /transcribe (Whisper).
-let rec = null, media = null, chunks = [];
-$("mic").onclick = async () => {
+// Voice in: record and send to /transcribe (the stt chain set in /admin: Groq Whisper, then faster-whisper).
+// If every server provider fails, the browser's own recogniser (Chrome) takes over.
+let media = null, chunks = [];
+function browserListen() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (SR) {
-    const s = new SR(); s.lang = "en-IN"; s.interimResults = false;
-    $("mic").classList.add("rec"); $("status").textContent = "Listening…";
-    s.onresult = e => { const t = e.results[0][0].transcript; $("q").value = t; ask(t); };
-    s.onend = () => { $("mic").classList.remove("rec"); };
-    s.start();
-    return;
-  }
+  if (!SR) { $("status").textContent = "No speech recogniser available."; return; }
+  const s = new SR(); s.lang = "en-IN"; s.interimResults = false;
+  $("mic").classList.add("rec"); $("status").textContent = "Listening (browser)…";
+  s.onresult = e => { const t = e.results[0][0].transcript; $("q").value = t; ask(t); };
+  s.onend = () => { $("mic").classList.remove("rec"); };
+  s.start();
+}
+$("mic").onclick = async () => {
   if (media && media.state === "recording") { media.stop(); return; }
-  const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({audio:true}); } catch (e) { return browserListen(); }
   media = new MediaRecorder(stream); chunks = [];
   media.ondataavailable = e => chunks.push(e.data);
   media.onstop = async () => {
+    stream.getTracks().forEach(t => t.stop());
     $("mic").classList.remove("rec"); $("status").textContent = "Transcribing…";
     const fd = new FormData(); fd.append("file", new Blob(chunks, {type:"audio/webm"}), "q.webm");
-    const j = await (await fetch("/transcribe", {method:"POST", body:fd})).json();
-    $("q").value = j.text || ""; ask(j.text || "");
+    let j = {};
+    try { j = await (await fetch("/transcribe", {method:"POST", body:fd})).json(); } catch (e) {}
+    if (!j.text) { $("status").textContent = "Server speech-to-text unavailable; using the browser."; return browserListen(); }
+    $("q").value = j.text; ask(j.text);
   };
   media.start(); $("mic").classList.add("rec"); $("status").textContent = "Recording… click again to stop";
 };

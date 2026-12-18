@@ -6,3 +6,4 @@ venv
 screenshots
 hackathon
 app/models
+app/cache/providers.local.json

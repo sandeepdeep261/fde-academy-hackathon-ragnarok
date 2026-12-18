@@ -6,7 +6,7 @@ An assistant for LaneSure's motor claims desk. Customers, claims executives and 
 
 | | |
 |---|---|
-| Live assistant | `https://YOUR-URL/ask` · try it at `https://YOUR-URL/docs` · voice page at `https://YOUR-URL/` |
+| Live assistant | `https://YOUR-URL/ask` · try it at `https://YOUR-URL/docs` · voice page at `https://YOUR-URL/` · admin console at `https://YOUR-URL/admin` |
 | Video walkthrough | [link] |
 | Team | [name, GitHub handle] |
 
@@ -27,7 +27,7 @@ flowchart LR
       RT -->|garage on a date| GA["Garage timeline<br/>register + bulletins + corrections"]
       RT -->|count| DB["SQL (read-only)<br/>parser, model-drafted SQL checked"]
       RT -->|rule with numbers| RU["Rules in code<br/>depreciation, F1 limit, C4A cap,<br/>towing + endorsements, photo-limit chain"]
-      RT -->|open question| RAG["Hybrid retrieval<br/>BM25 + glossary (+ embeddings)<br/>metadata filter, rerank, follow links"] --> LLM["Free model chain<br/>Groq → OpenRouter → Gemini<br/>JSON answer + chunk citations"]
+      RT -->|open question| RAG["Hybrid retrieval<br/>metadata filter → BM25 + glossary<br/>+ bge-small embeddings (RRF)<br/>→ cross-encoder rerank → follow links"] --> LLM["Provider chain (editable in /admin)<br/>Groq → OpenRouter → Gemini → local Ollama<br/>JSON answer + chunk citations"]
       CE & GA & DB & RU & LLM --> M["Mask for role<br/>Aadhaar always last 4"]
     end
     ING["Ingestion at start-up<br/>per file type, cached by hash"] --> KB[("Clause chunks + metadata<br/>status, version, dates, region")]
@@ -43,7 +43,9 @@ flowchart LR
 | Ingestion | `app/ingest.py` | One reader per file type (table below); classifies each document (type, version, effective dates, status, region, authority) and cuts it into clause-level chunks |
 | Rules | `app/kb.py` | Reads the numbers out of the documents: Schedule A/B per wording version, F1 limits, C4A caps, the rate-card addendum, SOP approval limits as varied by circulars and memos, relief circulars, the photo-assessment chain, garage events, towing with endorsements, labour rates |
 | Claim maths | `app/claims.py` | Clause C8 in code: depreciation by material and vehicle age, Nil Depreciation with the two-claim limit, consumables and their cap, exception E4, constructive total loss, deductibles. Read-only database, masking |
-| Retrieval | `app/retrieval.py` | Metadata filter → BM25 with a domain glossary (+ optional embeddings, fused by RRF) → authority rerank → cross-reference following |
+| Retrieval | `app/retrieval.py` | Metadata filter → BM25 with a domain glossary, fused by RRF with bge-small embeddings (weight 0.5) → bge-reranker-base cross-encoder blended with authority and status → one copy of each clause across versions → cross-reference following (endorsements, cited sections, SOP references) |
+| Providers | `app/providers.py`, `app/config/providers.json` | One ordered chain per capability (LLM, OCR, speech to text, text to speech) with primary/fallback roles, a circuit breaker, health and a test call; open-source local engines are the last link of every chain |
+| Admin console | `app/static/admin.html`, `/admin/api/*`, `app/tracing.py` | Providers, request traces, data room, retrieval lab, evaluation (below) |
 | Answering | `app/app.py`, `app/llm.py` | Safety, routing, handlers, the model chain with a disk cache, `/ask`, `/health`, `/transcribe`, voice page |
 
 ### How each kind of file is read
@@ -54,8 +56,8 @@ flowchart LR
 | Scanned PDF | Page image OCR'd with Tesseract (150 dpi, psm 6) | Circular 44's hidden text layer contradicts its image; the image is used and the conflict is logged |
 | Picture inside a PDF | Embedded image OCR'd (best of two page-segmentation modes) | Rate Card Addendum's table exists only as an image |
 | Handwriting | Vision-model transcript cached by file hash, reviewed by a person; Tesseract on a cache miss | Struck-through odometer figure has no effect (Manual 4.8) |
-| Screenshot | Tesseract | Time of loss in a chat message |
-| Audio | Groq Whisper with a key, else PocketSphinx offline; cached by hash | Complaint date spoken in a recorded call |
+| Screenshot, photo | OCR chain: vision model → PaddleOCR models (RapidOCR, ONNX, local) → Tesseract; the read with fewer non-words wins. Chunks carry a context label ("customer chat for claim …") | Time of loss in a chat message |
+| Audio | Speech chain: Groq Whisper → faster-whisper (local) → PocketSphinx; cached by hash | Complaint date spoken in a recorded call |
 | Protected PDF | Password from the `SIU_PDF_PASSWORD` secret, never stored in the repo or the cache | SIU summaries readable only by managers |
 | Damaged / illegible | Marked `unreadable` (legibility measured against the data room's own vocabulary) | The assistant says it cannot read it and does not guess |
 | Word | Document XML read directly: text as issued, tracked changes kept as proposals | SOP v2.4's 48 → 24 hours change is not in force |
@@ -63,6 +65,16 @@ flowchart LR
 | CSV | Encoding detected (UTF-8, then cp1252) | IT export is not UTF-8 |
 | Markdown | Paragraphs and bullet items | Bulletins: one chunk per garage event, with the bulletin date |
 | Archive, drafts, other insurers | Kept out of answers (status `archived`, `draft`, `not_lanesure`) | Planted "instructions for AI" in the archive are ignored |
+
+### Admin console (`/admin`)
+
+An operator's view of the assistant, for the claims IT team that would run it:
+
+- **Providers**: every AI capability as an ordered chain. Reorder, switch a provider between primary and fallback, turn it off, or run a test call and see its latency. Defaults: LLM Groq gpt-oss-120b → gpt-oss-20b → OpenRouter → Gemini → local Ollama; OCR vision model → PaddleOCR → Tesseract; speech to text Groq Whisper → faster-whisper → browser; text to speech Groq → Kokoro-82M → browser. Keys are read from environment variables and never shown. Changes need `ADMIN_TOKEN`; without it the console is read-only, so the public URL is safe.
+- **Traces**: for each question, the route it took, every provider tried (and which fell over), the answer and its sources.
+- **Data room**: every file with the reader that read it, its type, status, version, dates and region, and its chunks.
+- **Retrieval lab**: one question through keyword search, hybrid search and the full pipeline side by side.
+- **Evaluation**: the retrieval measurements and the scorecard.
 
 ## Run it on your laptop
 
@@ -80,6 +92,7 @@ Check it:
 python tools/runner.py --url http://127.0.0.1:8000/ask --questions scenarios/questions.jsonl --out answers.jsonl
 python tools/score.py --scorecard SCORECARD.md
 python eval/retrieval_eval.py            # recall at 5 on our own 40 retrieval questions
+python eval/retrieval_stages.py          # recall at 1 and 5 by retrieval stage and by kind of source
 python eval/payable_check.py             # the payable engine against every amount recorded in the database
 ```
 
@@ -87,16 +100,17 @@ Deploy (Google Cloud Run, from Cloud Shell):
 
 ```bash
 gcloud run deploy fde-academy-hackathon-ragnarok --source . --region asia-south1 --allow-unauthenticated \
-  --memory 2Gi --set-env-vars GROQ_API_KEY=...,SIU_PDF_PASSWORD=...
+  --memory 4Gi --cpu 2 --timeout 120 --set-env-vars GROQ_API_KEY=...,OPENROUTER_API_KEY=...,SIU_PDF_PASSWORD=...,ADMIN_TOKEN=...
 ```
 
 ## Results
 
 | Test | Result |
 |---|---|
-| RAGnarök scenarios, from [SCORECARD.md](SCORECARD.md) | **108 of 110** checked with the free model, 102 without any model; plus voice (D9, in the video) |
+| RAGnarök scenarios, from [SCORECARD.md](SCORECARD.md) | **108 of 110** checked with the free model, 103 without any model; plus voice (D9, in the video) |
 | Payable engine vs amounts recorded in the database | 815 of 815 match to the rupee |
 | Retrieval recall at 5, our 40 questions | 92% (starter design: 70%) |
+| Retrieval by stage, our 30-question set | recall@5: BM25 90% → hybrid 97% → with reranker 93%; recall@1: 53% → 47% → 60% |
 
 Details in [EVALUATION.md](EVALUATION.md), the product brief in [PRD.md](PRD.md) and the key decisions in [DECISIONS.md](DECISIONS.md).
 
@@ -106,7 +120,7 @@ Details in [EVALUATION.md](EVALUATION.md), the product brief in [PRD.md](PRD.md)
 
 ## Built with
 
-Python 3.12, FastAPI, rank-bm25, PyMuPDF, pdfplumber, openpyxl, Tesseract, PocketSphinx, Groq (gpt-oss-120b / gpt-oss-20b / Whisper), OpenRouter and Gemini as fallbacks, Google Cloud Run. AI coding tools: Claude (pair-programming, and transcribing the handwritten field note, which a person checked against the image). Every generated change was read and tested against the scorer and our own checks.
+Python 3.12, FastAPI, rank-bm25, fastembed (bge-small-en-v1.5, bge-reranker-base, ONNX), PyMuPDF, pdfplumber, openpyxl, Tesseract, PaddleOCR models via RapidOCR, faster-whisper, Kokoro-82M (kokoro-onnx), PocketSphinx, Groq (gpt-oss-120b / gpt-oss-20b / Whisper), OpenRouter and Gemini as fallbacks, Google Cloud Run. AI coding tools: Claude and Claude Code (pair-programming, and transcribing the handwritten field note, which a person checked against the image). Every generated change was read and tested against the scorer and our own checks.
 
 ---
 

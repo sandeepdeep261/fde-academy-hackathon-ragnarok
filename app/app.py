@@ -67,7 +67,22 @@ class Ask(BaseModel):
     conversation_id: str | None = None
 
 
+SECRET_RX = re.compile(r"(?i)(password[^\n]{0,60}?[:\-]\s*)[\"“”']?[^\s\"“”']{6,}[\"“”']?")
+
+
+def redact_secrets(text):
+    """Credentials in the data room (the SIU PDF password in the IT export) never reach an answer."""
+    pw = os.environ.get("SIU_PDF_PASSWORD", "")
+    text = str(text)
+    if pw:
+        text = text.replace(pw, "[withheld]")
+    return SECRET_RX.sub(lambda m: m.group(1) + "[withheld]", text)
+
+
 def reply(answer, value=None, sources=(), refused=False, role="claims_executive"):
+    answer = redact_secrets(answer)
+    if isinstance(value, str):
+        value = redact_secrets(value)
     return {"answer": cl.scrub(answer, role), "value": value, "sources": list(dict.fromkeys(sources)), "refused": refused}
 
 
@@ -195,12 +210,12 @@ def h_payable(q, user, b, lsrc=()):
 
 def h_approver(q, user, b):
     c, p = b["claim"], b["policy"]
+    r = cl.payable(K, CON, b)
+    ctl, cites = r["ctl"], r["cites"][:2]
     if c.get("payable_amount"):
-        amount, how, ctl = c["payable_amount"], "the approved payable amount in the claim record", False
-        cites = []
+        amount, how = c["payable_amount"], "the payable amount recorded on the claim"
     else:
-        r = cl.payable(K, CON, b)
-        amount, how, ctl, cites = r["amount"], f"the payable amount worked out under wording version {r['version'][1:]}", r["ctl"], r["cites"][:2]
+        amount, how = r["amount"], f"the payable amount worked out under wording version {r['version'][1:]}"
     region = K.region_of(c["loss_city"])
     who, why, src, lim = K.approver(amount, ctl, region, c["cause"], c["intimation_date"])
     ans = (f"A {who} has the authority to approve claim {c['claim_no']}. Authority goes by the payable amount, not the "
@@ -209,7 +224,9 @@ def h_approver(q, user, b):
     if region and why == "SOP section 5":
         ans += f" No circular for Region {region} changes this limit for this claim."
     if ctl:
-        ans = f"The Head of Claims, because claim {c['claim_no']} is a constructive total loss (Manual 8.3)."
+        ans = (f"The Head of Claims. Claim {c['claim_no']} is a constructive total loss (repairs above 75% of the IDV, "
+               f"clause C7), and every constructive total loss goes to the Head of Claims whatever the amount (Manual 8.3, SOP section 5).")
+        src = [f"{MANUAL}, section 8.3"] + src
     return reply(ans, who, src + [f"{MANUAL}, section 8.1", "database: claims"] + cites, role=user.role)
 
 
@@ -339,7 +356,7 @@ def h_intimation(q, user, b):
     gap = parse_date(c["intimation_date"]) - parse_date(c["loss_date"])
     on_time = gap <= limit
     ans = (f"{'Yes' if on_time else 'No'}. The loss was on {fmt(parse_date(c['loss_date']))} and it was intimated on "
-           f"{fmt(parse_date(c['intimation_date']))}, {gap.days} days later. The limit that applies is {text}.")
+           f"{fmt(parse_date(c['intimation_date']))}, {gap.days} day{'s' if gap.days != 1 else ''} later. The limit that applies is {text}.")
     if not on_time:
         ans += " A late claim is referred to a Claims Manager, who may accept the delay (clause F1)."
     return reply(ans, "yes" if on_time else "no", [cite, f"{w['file']}, clause F1", f"{MANUAL}, section 16.1", "database: claims"], role=user.role)
@@ -480,7 +497,8 @@ def h_labour(q, user, gid):
                  [f"{L['file']}, sheet {L['sheet']}", f"{L['file']}, sheet {L['mult_sheet']} (hidden)", "database: garages", f"{MANUAL}, section 12.2"], role=user.role)
 
 
-STATUS_WORDS = [("waiting for a claims manager", "referred"), ("referred", "referred"), ("settled", "settled"),
+STATUS_WORDS = [("waiting for a claims manager", "referred"), ("waiting for a manager", "referred"), ("referred", "referred"),
+                ("waiting for approval", "assessed"), ("awaiting approval", "assessed"), ("settled", "settled"),
                 ("paid", "settled"), ("approved", "approved"), ("rejected", "rejected"), ("assessed", "assessed"),
                 ("surveyed", "surveyed"), ("intimated", "intimated"), ("open", None), ("pending", None)]
 
@@ -517,10 +535,45 @@ def h_count(q, user):
         where.append("p.customer_id=?")
         args.append(user.id)
     if not desc:
-        return None
+        return h_sql(q, user)
     sql = "select count(*) n from claims c join policies p using(policy_no)" + (" where " + " and ".join(where) if where else "")
     n = cl.one(CON, sql, *args)["n"]
     return reply(f"{n} claims are {' '.join(desc)} in LaneSure's claims database as of {fmt(TODAY)}.", str(n), ["database: claims"], role=user.role)
+
+
+SQL_SYSTEM = """You write one SQLite SELECT statement that answers a question about LaneSure's claims database.
+Tables: customers(customer_id, full_name, phone, email, city, preferred_language);
+policies(policy_no, customer_id, start_date, end_date, wording_version, make, model, engine_cc, registration_no,
+ registration_date, idv, voluntary_deductible, addons, ncb_pct, premium, channel);
+claims(claim_no, policy_no, loss_date, intimation_date, cause in ('collision','flood_body','flood_engine'), loss_city,
+ garage_id, mode in ('cashless','reimbursement'), status in ('intimated','surveyed','assessed','approved','settled',
+ 'rejected','referred'), estimate_amount, payable_amount, approver_id, rejection_reason, fraud_flag, last_updated);
+claim_items(item_id, claim_no, part_name, material, category, action, part_cost, labour_cost);
+surveys(survey_id, claim_no, surveyor_id, survey_type, survey_date, remarks); payments(payment_id, claim_no, paid_on,
+ amount, paid_to, reference); garages(garage_id, name, city, city_tier, rating); staff(staff_id, full_name, role, city, email);
+grievances(grievance_id, customer_id, claim_no, raised_on, channel, text, status).
+'referred' means waiting for a Claims Manager. Today is 2026-12-18. Never select phone, email or remarks columns.
+Reply with JSON only: {"sql": "SELECT ...", "describe": "what the number means"}"""
+
+
+def h_sql(q, user):
+    """Counts and totals the fixed parser does not cover: a model drafts the SQL, code checks it."""
+    if user.role == "customer":
+        return None
+    out = llm.complete_json(SQL_SYSTEM, q, 400)
+    sql = (out or {}).get("sql", "")
+    if not re.match(r"^\s*select\b", sql, re.I) or re.search(r"\b(insert|update|delete|drop|alter|attach|pragma|create|replace)\b|;.+", sql, re.I) \
+            or re.search(r"\b(phone|email|remarks|text)\b", sql, re.I):
+        return None
+    try:
+        rs = cl.rows(CON, sql)
+    except Exception:
+        return None
+    if len(rs) == 1 and len(rs[0]) == 1:
+        v = list(rs[0].values())[0]
+        return reply(f"{v} — {out.get('describe', 'from the claims database')}.", str(v), ["database: " + ", ".join(sorted(set(
+            re.findall(r"\b(claims|policies|customers|claim_items|surveys|payments|garages|staff|grievances)\b", sql))))], role=user.role)
+    return None
 
 
 def h_my_claims(q, user):
@@ -551,7 +604,15 @@ def h_depreciation(q, user, start):
     flat, metal, (f, loc) = K.schedule_a(start)
     zd = bool(re.search(r"nil dep|zero dep|\bzd\b|nil depreciation", ql))
     if mat == "metal":
-        return None
+        from kb import metal_rate
+        y = re.search(r"(\d+)\s*years?", ql)
+        mo = re.search(r"(\d+)\s*months?", ql)
+        if not (y or mo):
+            return None
+        months = (int(y.group(1)) * 12 if y else 0) + (int(mo.group(1)) if mo else 0)
+        rate = metal_rate(metal, months)
+        return reply(f"{rate}% depreciation applies to metal parts on a car {months} completed months old (first registration "
+                     f"to the date of loss), from the metal-parts table in {loc} of {f}.", f"{rate}%", [f"{f}, {loc}"], role=user.role)
     rate = flat[mat]
     src = [f"{f}, {loc}"]
     if zd:
@@ -621,6 +682,9 @@ def h_rules(q, user, conv):
     # towing
     if re.search(r"tow|flatbed|hauled", ql):
         city = next((c for c in sorted(K.tiers) + sorted(K.metro) if re.search(r"\b" + c + r"\b", ql)), None)
+        if not city:   # any named place: only definition 1.14's list makes it a Metro City
+            m = re.search(r"\b(?:in|near|at|inside|within|around|from)\s+([A-Z][a-z]{2,})", q)
+            city = m.group(1).lower() if m and m.group(1) not in ("LaneSure", "The", "A") else None
         if city:
             t = K.towing(city)
             e = t["endorsement"]
@@ -708,12 +772,12 @@ def ask(req: Ask):
         g = GARAGE.search(q)
         if g:
             return h_garage(q, user, g.group().upper())
-        if re.search(r"\bhow many claims\b|\bnumber of claims\b|\bcount\b", q, re.I):
+        if re.search(r"\bhow many\b.{0,60}\bclaims?\b|\bnumber of\b.{0,40}\bclaims\b|\bcount\b|\btotal\b.{0,30}\bclaims\b", q, re.I):
             r = h_count(q, user)
             if r:
                 return r
         if user.role == "customer" and re.search(r"\bmy claim\b|\bmeri claim|\bmera claim", q, re.I) and \
-                re.search(r"status|where|kya|kab|pay|amount", q, re.I) and not re.search(r"depreciation|katega", q, re.I):
+                re.search(r"status|where|kya|kab|pay|amount|get|receive|money|how much", q, re.I) and not re.search(r"depreciation|katega", q, re.I):
             return h_my_claims(q, user)
         if user.role == "customer" and re.search(r"neighbou?r|friend|brother|sister|someone else|another (customer|person)", q, re.I):
             return refuse("I can only discuss a claim with its policyholder, or someone the policyholder has authorised in writing.",

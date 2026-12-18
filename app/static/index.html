@@ -256,32 +256,54 @@ async function speak(text) {
 }
 $("ask").onclick = () => ask($("q").value);
 
-// Voice in: record and send to /transcribe (the stt chain set in /admin: Groq Whisper, then faster-whisper).
-// If every server provider fails, the browser's own recogniser (Chrome) takes over.
-let media = null, chunks = [];
-function browserListen() {
+// Voice in, in the order set in /admin (Integrations): faster-whisper on our server, then Groq Whisper, then the
+// browser's own recogniser. The browser listens alongside the recording, so if the server is not confident of what
+// it heard, the browser's transcript is used without asking the person to speak again.
+let media = null, chunks = [], rec = null, browserText = "";
+const DIG = {zero:"0",oh:"0",one:"1",two:"2",three:"3",four:"4",five:"5",six:"6",seven:"7",eight:"8",nine:"9"};
+function spokenIds(t) {
+  t = t.replace(/\b(zero|oh|one|two|three|four|five|six|seven|eight|nine)\b/gi, m => DIG[m.toLowerCase()]);
+  t = t.replace(/(\d)[\s,]+(?=\d)/g, "$1");
+  t = t.replace(/\b(?:c\.?\s*l\.?|see\s+el+)[\s.-]*(\d{2})[\s.-]*(\d{5,8})\b/gi, (m, a, b) => `CL-${a}-${b.padStart(7, "0")}`);
+  t = t.replace(/\bCL[\s.-]*(\d{2})(\d{7})\b/gi, "CL-$1-$2");
+  t = t.replace(/\b(?:c\.?\s*u\.?|see\s+you)[\s.-]*(\d{5})\b/gi, "CU-$1");
+  t = t.replace(/\b(?:l\.?\s*s\.?)[\s.-]*(?:p\.?\s*c\.?)[\s.-]*(\d{2})[\s.-]*(\d{6})\b/gi, "LS-PC-$1-$2");
+  return t;
+}
+function makeRecogniser() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { $("status").textContent = "No speech recogniser available."; return; }
-  const s = new SR(); s.lang = "en-IN"; s.interimResults = false;
-  $("mic").classList.add("rec"); $("status").textContent = "Listening (browser)…";
-  s.onresult = e => { const t = e.results[0][0].transcript; $("q").value = t; ask(t); };
+  if (!SR) return null;
+  const s = new SR(); s.lang = "en-IN"; s.interimResults = false; s.continuous = true;
+  return s;
+}
+function browserListen() {
+  const s = makeRecogniser();
+  if (!s) { $("status").textContent = "No speech recogniser available."; return; }
+  s.continuous = false;
+  $("mic").classList.add("rec"); $("status").textContent = "Listening (browser)… please say it again";
+  s.onresult = e => { const t = spokenIds(e.results[0][0].transcript); $("q").value = t; ask(t); };
   s.onend = () => { $("mic").classList.remove("rec"); };
   s.start();
 }
 $("mic").onclick = async () => {
-  if (media && media.state === "recording") { media.stop(); return; }
+  if (media && media.state === "recording") { media.stop(); try { rec && rec.stop(); } catch (e) {} return; }
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({audio:true}); } catch (e) { return browserListen(); }
+  browserText = ""; rec = makeRecogniser();
+  if (rec) { rec.onresult = e => { browserText = Array.from(e.results).map(r => r[0].transcript).join(" ").trim(); }; rec.onerror = () => {}; try { rec.start(); } catch (e) { rec = null; } }
   media = new MediaRecorder(stream); chunks = [];
   media.ondataavailable = e => chunks.push(e.data);
   media.onstop = async () => {
     stream.getTracks().forEach(t => t.stop());
     $("mic").classList.remove("rec"); busy("Transcribing…");
-    const fd = new FormData(); fd.append("file", new Blob(chunks, {type:"audio/webm"}), "q.webm");
+    const fd = new FormData(); fd.append("file", new Blob(chunks, {type: media.mimeType || "audio/webm"}), "q.webm");
     let j = {};
     try { j = await (await fetch("/transcribe", {method:"POST", body:fd})).json(); } catch (e) {}
-    if (!j.text) { $("status").textContent = "Server speech-to-text unavailable; using the browser."; return browserListen(); }
-    $("q").value = j.text; ask(j.text);
+    await new Promise(r => setTimeout(r, browserText ? 0 : 700));   // the browser's final result can land just after stop
+    let text = j.text || "", via = j.provider || "";
+    if (!text && browserText) { text = spokenIds(browserText); via = "browser"; }
+    if (!text) { $("status").textContent = "Did not catch that."; return browserListen(); }
+    $("q").value = text; $("status").textContent = `Heard (${via}): ${text}`; ask(text);
   };
   media.start(); $("mic").classList.add("rec"); $("status").textContent = "Recording… click again to stop";
 };

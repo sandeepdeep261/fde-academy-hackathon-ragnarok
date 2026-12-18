@@ -13,7 +13,7 @@ ENV FASTEMBED_CACHE_PATH=/srv/.model_cache HF_HOME=/srv/.model_cache/hf
 RUN mkdir -p app/models \
  && curl -sSL -o app/models/kokoro-v1.0.onnx https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx \
  && curl -sSL -o app/models/voices-v1.0.bin https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin \
- && python -c "from faster_whisper import WhisperModel; WhisperModel('base.en', device='cpu', compute_type='int8')" \
+ && python -c "from faster_whisper import WhisperModel; WhisperModel('small.en', device='cpu', compute_type='int8')" \
  && python -c "from fastembed import TextEmbedding; list(TextEmbedding('BAAI/bge-small-en-v1.5').embed(['warm']))" \
  && python -c "from fastembed.rerank.cross_encoder import TextCrossEncoder; list(TextCrossEncoder('BAAI/bge-reranker-base').rerank('warm', ['up']))"
 # The embedding model, the reranker (1 GB) and Kokoro need about 2 GB of memory together: deploy with --memory 4Gi.

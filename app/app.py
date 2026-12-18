@@ -890,7 +890,24 @@ async def transcribe(file: UploadFile = File(...)):
     """Speech to text through the stt chain. An empty text tells the page to use the browser's recogniser."""
     data = await file.read()
     text, pid = providers.run("stt", {"audio": data, "filename": file.filename or "audio.webm"})
-    return {"text": text or "", "provider": pid}
+    return {"text": spoken_ids(text or ""), "provider": pid}
+
+
+_DIGITS = {"zero": "0", "oh": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6",
+           "seven": "7", "eight": "8", "nine": "9"}
+
+
+def spoken_ids(text):
+    """Puts spoken claim, customer, staff and policy numbers back into the form the records use:
+    'C L 26 000 1184' -> 'CL-26-0001184', 'see you one one seven three eight' -> 'CU-11738'."""
+    t = re.sub(r"\b(" + "|".join(_DIGITS) + r")\b", lambda m: _DIGITS[m.group(1).lower()], text, flags=re.I)
+    t = re.sub(r"(?<=\d)[\s,]+(?=\d)", "", t)                                  # 000 1184 -> 0001184
+    t = re.sub(r"\b(?:c\.?\s*l\.?|see\s+el+)[\s.-]*(\d{2})[\s.-]*(\d{5,8})\b", lambda m: f"CL-{m.group(1)}-{m.group(2).zfill(7)}", t, flags=re.I)
+    t = re.sub(r"\bCL[\s.-]*(\d{2})(\d{7})\b", r"CL-\1-\2", t, flags=re.I)
+    t = re.sub(r"\b(?:c\.?\s*u\.?|see\s+you)[\s.-]*(\d{5})\b", r"CU-\1", t, flags=re.I)
+    t = re.sub(r"\b(?:s\.?\s*t\.?)[\s.-]*(\d{3})\b", r"ST-\1", t, flags=re.I)
+    t = re.sub(r"\b(?:l\.?\s*s\.?)[\s.-]*(?:p\.?\s*c\.?)[\s.-]*(\d{2})[\s.-]*(\d{6})\b", r"LS-PC-\1-\2", t, flags=re.I)
+    return t
 
 
 class Speak(BaseModel):
@@ -1215,6 +1232,17 @@ def admin_usage(limit: int = 200):
 @app.get("/admin/api/pipelines")
 def admin_pipelines():
     return {"pipelines": providers.pipelines(), "writable": True}
+
+
+@app.put("/admin/api/pipelines/{cap}/order")
+def admin_pipeline_order(cap: str, body: dict = Body(...)):
+    """Open-source first or cloud first for one job."""
+    _admin("")
+    try:
+        providers.set_local_first(cap, bool(body.get("local_first")))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return admin_pipelines()
 
 
 @app.put("/admin/api/pipelines/{cap}")

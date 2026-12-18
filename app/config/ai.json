@@ -296,8 +296,8 @@
    "id": "stt-faster-whisper",
    "capability": "stt",
    "kind": "faster_whisper",
-   "label": "faster-whisper base.en",
-   "model": "base.en",
+   "label": "faster-whisper small.en",
+   "model": "small.en",
    "needs": "faster_whisper",
    "open_source": true
   },

@@ -38,6 +38,7 @@ STATE = os.environ.get("PROVIDERS_STATE", os.path.join(HERE, "cache", "providers
 CAPABILITIES = ("llm", "ocr", "stt", "tts")
 KIND = {"llm": "openai_chat", "ocr": "openai_vision", "stt": "openai_stt", "tts": "openai_tts"}
 SLOTS = ("primary", "secondary", "tertiary")
+LOCAL_FIRST = {"llm": False, "ocr": False, "stt": True, "tts": True}   # voice runs on our own server first
 FAIL_LIMIT, COOLDOWN = 3, 60
 SECRETS = os.environ.get("SECRETS_FILE", os.path.join(HERE, "cache", "secrets.local.json"))
 NAME_OK = re.compile(r"^[A-Z][A-Z0-9_]{2,63}$")
@@ -82,7 +83,7 @@ def _load():
         i["models_at"] = st.get("models_at", {}).get(i["id"])
     pipes = {c: st.get("pipelines", {}).get(c, d["pipelines"].get(c, [])) for c in CAPABILITIES}
     return {"integrations": integ, "pipelines": pipes, "local": d["local"], "disabled": set(st.get("disabled", [])),
-            "added": set(st.get("added", [])), "removed": set(st.get("removed", [])), "ref_prices": d.get("reference_prices", {})}
+            "local_first": {**LOCAL_FIRST, **st.get("local_first", {})}, "added": set(st.get("added", [])), "removed": set(st.get("removed", [])), "ref_prices": d.get("reference_prices", {})}
 
 
 def _build():
@@ -101,8 +102,10 @@ def _build():
             if cap == "tts":
                 p["voice"] = slot.get("voice") or "alloy"
             out.append(p)
+        first = CONFIG["local_first"].get(cap)
         for n, l in enumerate([l for l in CONFIG["local"] if l["capability"] == cap]):
-            p = {**l, "slot": "open-source fallback", "role": "fallback", "order": 10 + n, "enabled": l["id"] not in CONFIG["disabled"]}
+            order = 90 + n if l["kind"] == "browser" else ((-10 + n) if first else 10 + n)
+            p = {**l, "slot": "open-source fallback", "role": "fallback", "order": order, "enabled": l["id"] not in CONFIG["disabled"]}
             if l.get("integration"):
                 i = CONFIG["integrations"][l["integration"]]
                 p.update(base_url=i["base_url"], key_env=i.get("key_env", ""), headers=i.get("headers") or {}, integ_off=i["off"])
@@ -421,6 +424,22 @@ def _cheapest_chat_model(iid, models):
     return priced[0][1] if priced else (sorted(models)[0] if models else None)
 
 
+def _test_candidates(tid, meta):
+    """Models to try for the sample question: the cheapest paid ones the provider suggests first (free models are
+    often rate limited), then free ones, then the cheapest listed."""
+    i = CONFIG["integrations"].get(tid) or {}
+    sug = [m for m in i.get("suggested", {}).get("llm", []) if m in meta or not meta]
+    pipe = [s["model"] for s in CONFIG["pipelines"]["llm"] if s.get("integration") == tid and (s["model"] in meta or not meta)]
+    def cost(m):
+        r = meta.get(m, {})
+        return (r.get("in", 99) or 0) + (r.get("out", 99) or 0) if "in" in r else 50
+    paid = sorted([m for m in dict.fromkeys(pipe + sug) if not m.endswith(":free")], key=cost)
+    free = [m for m in dict.fromkeys(pipe + sug) if m.endswith(":free")]
+    rest = sorted([m for m in meta if m not in paid and m not in free and "in" in meta[m] and meta[m]["in"] > 0
+                   and not re.search(r"embed|whisper|tts|audio|image-gen|guard|rerank|moderation", m, re.I)], key=cost)[:2]
+    return list(dict.fromkeys(paid + free + rest)) or sorted(meta)[:2]
+
+
 def connection_test(spec=None, iid=None):
     """The drawer's checklist: reach the base URL, key accepted, models found, answer a sample claims question."""
     if iid:
@@ -457,22 +476,31 @@ def connection_test(spec=None, iid=None):
         return {"ok": False, "steps": steps}
     vis = sum(1 for m in meta.values() if m.get("vision") is True)
     done(2, True, f"{len(meta)} models" + (f", {vis} read images" if vis else ""))
-    model = _cheapest_chat_model(tid, list(meta)) if tid in CONFIG["integrations"] else sorted(meta)[0]
-    free = [m for m in meta if m.endswith(":free")]
-    if tid == "openrouter" and free:
-        model = next((m for m in CONFIG["integrations"]["openrouter"].get("suggested", {}).get("llm", []) if m in free), free[0])
-    p = {"id": "connection-test", "capability": "llm", "kind": "openai_chat", "base_url": base, "model": model,
-         "key_env": "", "headers": headers, "timeout": 45, "max_tokens": 120}
-    t = time.time()
-    try:
-        from openai import OpenAI
-        out = OpenAI(base_url=base, api_key=key or "none", timeout=45, max_retries=0, default_headers=headers or None
-                     ).chat.completions.create(model=model, temperature=0, max_tokens=200, messages=[
-                         {"role": "system", "content": "Answer only from this clause.\n" + SAMPLE_CLAUSE}, {"role": "user", "content": SAMPLE_Q}])
-        text = (out.choices[0].message.content or "").strip()
-        done(3, "48" in text, f"{model} · {int((time.time() - t) * 1000)} ms · " + (text[:90] or "empty reply"))
-    except Exception as e:
-        done(3, False, f"{model}: {type(e).__name__}: {str(e)[:100]}")
+    cands = _test_candidates(tid, meta)
+    tried = []
+    for model in cands[:4]:
+        t = time.time()
+        try:
+            from openai import OpenAI
+            out = OpenAI(base_url=base, api_key=key or "none", timeout=45, max_retries=0, default_headers=headers or None
+                         ).chat.completions.create(model=model, temperature=0, max_tokens=300, messages=[
+                             {"role": "system", "content": "Answer only from this clause.\n" + SAMPLE_CLAUSE}, {"role": "user", "content": SAMPLE_Q}])
+            text = (out.choices[0].message.content or "").strip()
+            if not text:
+                tried.append(f"{model}: empty reply")
+                continue
+            done(3, "48" in text, f"{model} · {int((time.time() - t) * 1000)} ms · {text[:90]}" +
+                 (f" (first tried: {'; '.join(tried)})" if tried else ""))
+            break
+        except Exception as e:
+            msg = str(e)
+            tried.append(f"{model}: {'rate limited' if '429' in msg else type(e).__name__ + ' ' + msg[:60]}")
+            if "401" in msg or "403" in msg:
+                break
+    else:
+        done(3, False, "; ".join(tried) or "no chat model to try")
+    if steps[3].get("ok") is None:
+        done(3, False, "; ".join(tried))
     res = {"ok": all(x.get("ok") for x in steps), "steps": steps, "at": int(time.time())}
     if iid:
         with _lock:
@@ -664,7 +692,7 @@ def pipelines():
         ps = providers(cap)
         out[cap] = {"slots": [status(p) for p in ps if p["slot"] in SLOTS],
                     "fallback": [status(p) for p in ps if p["slot"] not in SLOTS],
-                    "config": CONFIG["pipelines"][cap]}
+                    "config": CONFIG["pipelines"][cap], "local_first": bool(CONFIG["local_first"].get(cap))}
     return out
 
 
@@ -692,6 +720,17 @@ def set_pipeline(cap, slots):
         _reload()
         for n in range(3):
             _health.pop(f"{cap}-{SLOTS[n]}", None)
+    return pipelines()
+
+
+def set_local_first(cap, on):
+    """Open-source first: our own engines run before the cloud stages; the browser stays last."""
+    if cap not in CAPABILITIES:
+        raise ValueError("unknown capability")
+    with _lock:
+        st = _read_state()
+        _save(local_first={**st.get("local_first", {}), cap: bool(on)})
+        _reload()
     return pipelines()
 
 
@@ -951,15 +990,31 @@ def stt_openai(p, payload):
 _whisper = None
 
 
+STT_PROMPT = ("LaneSure motor insurance claims. Claim CL-26-0001184, customer CU-11738, policy, RC book, FIR, "
+              "surveyor, garage, cashless, reimbursement, IDV, NCB, deductible, zero depreciation, total loss.")
+
+
 def stt_faster_whisper(p, payload):
+    """Local speech to text. A transcript it is not sure of is passed on (NotAvailable), so the next stage or the
+    browser's recogniser answers instead of a wrong question reaching the assistant."""
     global _whisper
     try:
         from faster_whisper import WhisperModel
     except ImportError:
         raise NotAvailable("faster_whisper not installed")
-    _whisper = _whisper or WhisperModel(p.get("model", "base.en"), device="cpu", compute_type="int8")
-    segs, _ = _whisper.transcribe(io.BytesIO(payload["audio"]))
-    return " ".join(s.text.strip() for s in segs)
+    _whisper = _whisper or WhisperModel(p.get("model", "small.en"), device="cpu", compute_type="int8")
+    segs, _ = _whisper.transcribe(io.BytesIO(payload["audio"]), language="en", beam_size=5, vad_filter=True,
+                                  initial_prompt=STT_PROMPT, condition_on_previous_text=False)
+    segs = list(segs)
+    text = " ".join(s.text.strip() for s in segs).strip()
+    if not segs or not text:
+        raise NotAvailable("no speech heard")
+    conf = sum(s.avg_logprob for s in segs) / len(segs)
+    silent = max(s.no_speech_prob for s in segs)
+    tr.event("stt", provider=p["id"], confidence=round(conf, 2), no_speech=round(silent, 2), text=text[:120])
+    if conf < -0.85 or silent > 0.7:
+        raise NotAvailable(f"not confident (avg log-prob {conf:.2f}): {text[:60]!r}")
+    return text
 
 
 def tts_openai(p, payload):

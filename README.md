@@ -70,11 +70,13 @@ flowchart LR
 
 An operator's view of the assistant, for the claims IT team that would run it:
 
-- **Providers**: every AI capability as an ordered chain. Reorder, switch a provider between primary and fallback, turn it off, or run a test call and see its latency. Defaults: LLM Groq gpt-oss-120b → gpt-oss-20b → OpenRouter → Gemini → local Ollama; OCR vision model → PaddleOCR → Tesseract; speech to text Groq Whisper → faster-whisper → browser; text to speech Groq → Kokoro-82M → browser. Keys are read from environment variables and never shown. Changes need `ADMIN_TOKEN`; without it the console is read-only, so the public URL is safe.
+- **Providers**: every AI capability as an ordered chain. Reorder, switch a provider between primary and fallback, turn it off, or run a test call and see its latency. Defaults: LLM Groq gpt-oss-120b → gpt-oss-20b → OpenRouter → Gemini → local Ollama; OCR vision model → PaddleOCR → Tesseract; speech to text Groq Whisper → faster-whisper → browser; text to speech Groq → Kokoro-82M → browser. Keys are read from environment variables and never shown.
 - **Traces**: for each question, the route it took, every provider tried (and which fell over), the answer and its sources.
 - **Data room**: every file with the reader that read it, its type, status, version, dates and region, and its chunks.
 - **Retrieval lab**: one question through keyword search, hybrid search and the full pipeline side by side.
-- **Evaluation**: the retrieval measurements and the scorecard.
+- **Evaluation**: the retrieval measurements and the scorecard, with a button that runs the kit's scorer (`tools/score.py`, 53 questions) through the same code as `/ask`.
+
+Every tab that shows data, and every action that uses model quota, needs `ADMIN_TOKEN`: traces hold other users' answers and the data room holds restricted files such as the SIU summaries. Without the token, only provider status and the evaluation page are visible.
 
 ## Run it on your laptop
 

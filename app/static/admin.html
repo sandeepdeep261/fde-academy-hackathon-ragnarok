@@ -50,7 +50,7 @@ pre,.txt{white-space:pre-wrap;background:#0f1824;border:1px solid var(--line);bo
 <div id="labout" class="grid" style="grid-template-columns:repeat(3,1fr)"></div></div></section>
 
 <section id="eval"><div class="card"><h2>Evaluation</h2><p class="sub">Retrieval is measured apart from answers: is the deciding clause in the top 1 and top 5, by kind of source, and what each stage added. Run <span class="mono">python eval/retrieval_stages.py</span> to refresh.</p>
-<pre id="evret">Loading...</pre></div><div class="card"><h2>Scenario scorecard</h2><pre id="evscore">Loading...</pre></div></section>
+<pre id="evret">Loading...</pre></div><div class="card"><h2>Scenario scorecard</h2><p class="sub">The kit's scorer (<span class="mono">tools/score.py</span>) asks the 53 scenario questions through the same code as <span class="mono">/ask</span>. A run uses model quota, so it needs the admin token.</p><button class="b" id="runscore" onclick="runScore()">Run the kit scorer now</button> <span id="scorestat" class="mut"></span><pre id="evscore">Loading...</pre></div></section>
 </main><div id="toast"></div>
 <script>
 const $=id=>document.getElementById(id),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -107,6 +107,9 @@ async function runLab(){$("labout").innerHTML='<div class="mut">Searching... (th
  r.hits.slice(0,5).map((h,n)=>`<div style="margin:8px 0"><b>${n+1}.</b> <span class="mono">${esc(h.file)}, ${esc(h.locator)}</span> <span class="pill ${h.status==="in_force"?"ok":"warn"}">${esc(h.status)}</span><div class="mut">${esc(h.text.slice(0,200))}</div></div>`).join("")+`</div>`).join("")}
 
 // ---- evaluation
+async function runScore(){const b=$("runscore");b.disabled=true;$("scorestat").textContent="Running 53 questions... (up to a minute with the model)";
+ try{const r=await J("/admin/api/score",{method:"POST"});$("scorestat").textContent=`${r.summary.points} of ${r.summary.points_checked} points, ${r.seconds} s`;$("evscore").textContent=r.markdown}
+ catch(e){$("scorestat").textContent="Failed: "+e.message}finally{b.disabled=false}}
 async function loadEval(){const e=await J("/admin/api/evaluation");$("evret").textContent=e.retrieval||"No results yet. Run: python eval/retrieval_stages.py";$("evscore").textContent=e.scorecard||"No SCORECARD.md yet."}
 fetch("/health").then(r=>r.json()).then(h=>{$("env").textContent=`${h.documents} documents, ${h.chunks} chunks`});
 try{$("tok").value=sessionStorage.getItem("admtok")||""}catch(e){}

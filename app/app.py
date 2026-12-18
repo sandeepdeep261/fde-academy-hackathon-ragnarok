@@ -14,6 +14,8 @@ Flow for every question:
 Run:  python app/app.py        Docs: http://127.0.0.1:8000/docs      Voice demo: http://127.0.0.1:8000/
 """
 import hmac
+import threading
+import json
 import os
 import re
 import time
@@ -1016,6 +1018,39 @@ def admin_evaluation():
         except OSError:
             return ""
     return {"retrieval": read("eval/retrieval_stages_results.md"), "scorecard": read("SCORECARD.md")}
+
+
+_score_lock = threading.Lock()
+
+
+@app.post("/admin/api/score")
+def admin_score(x_admin_token: str = Header(default="")):
+    """Runs the kit's scorer in-process: the 53 scenario questions through the same code as /ask, scored by
+    tools/score.py against scenarios/key.jsonl. Needs the admin token, because a run uses model quota."""
+    _admin(x_admin_token)
+    if not _score_lock.acquire(blocking=False):
+        raise HTTPException(status_code=409, detail="a scoring run is already in progress")
+    try:
+        import importlib.util
+        root = os.path.join(HERE, "..")
+        spec = importlib.util.spec_from_file_location("kit_score", os.path.join(root, "tools", "score.py"))
+        kit = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(kit)
+        read = lambda rel: [json.loads(l) for l in open(os.path.join(root, rel), encoding="utf-8") if l.strip()]
+        questions, key = read("scenarios/questions.jsonl"), read("scenarios/key.jsonl")
+        answers, t_run = [], time.time()
+        for q in questions:
+            t0 = time.time()
+            try:
+                resp = _ask(Ask(question=q["question"], user=User(**q["user"]), conversation_id=q.get("conversation_id")))
+            except Exception as e:   # one bad question must not stop the run
+                resp = {"answer": f"error: {type(e).__name__}", "value": None, "sources": [], "refused": False}
+            answers.append({"id": q["id"], "response": resp, "latency_ms": round((time.time() - t0) * 1000)})
+        summary, rows = kit.score(key, answers)
+        return {"summary": summary, "rows": rows, "markdown": kit.scorecard(summary, rows),
+                "seconds": round(time.time() - t_run, 1)}
+    finally:
+        _score_lock.release()
 
 
 @app.get("/admin", response_class=HTMLResponse)

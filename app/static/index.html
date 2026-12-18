@@ -136,6 +136,10 @@
   #tourbox .btns button { font-size:14px; font-weight:600; padding:7px 14px; border-radius:10px; cursor:pointer; border:1.5px solid var(--accent); }
   #tourbox .next { background:var(--accent); color:#fff; } #tourbox .back { background:var(--card); color:var(--accent); }
   #tourbox .skip { margin-left:auto; background:none !important; border:0 !important; color:var(--muted); font-weight:500 !important; padding:7px 4px !important; }
+  #lang { margin-left:10px; display:inline-flex; vertical-align:middle; } #lang button { padding:4px 10px; }
+  .hi-ans p { margin:0 0 8px; line-height:1.7; } .hi-ans p:first-child { font-size:1.08em; font-weight:550; }
+  details.orig { margin-top:10px; } details.orig summary { cursor:pointer; color:var(--accent,#0b5cad); font-size:13.5px; font-weight:600; }
+  details.orig .answer { margin-top:8px; padding-top:8px; border-top:1px dashed #dde3ea; }
 </style>
 </head>
 <body>
@@ -154,7 +158,7 @@
       <option value="claims_executive">Claims executive</option>
       <option value="claims_manager">Claims manager</option>
       <option value="customer">Customer</option></select>
-    <nav><a href="#" id="tourbtn">▶ Tour</a><a href="#" id="newchat">＋ New chat</a><a href="/docs">API</a><a href="/admin" id="adminlink">Admin</a></nav>
+    <nav><a href="#" id="tourbtn" data-t="tour">▶ Tour</a><a href="#" id="newchat" data-t="newchat">＋ New chat</a><a href="/docs">API</a><a href="/admin" id="adminlink">Admin</a><span class="seg" id="lang" title="Language"><button data-lang="en">EN</button><button data-lang="hi">हिं</button></span></nav>
   </div>
 </header>
 
@@ -170,10 +174,10 @@
     <button class="cbtn" id="ask" title="Ask (Enter)" aria-label="Ask" disabled>
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
   </div>
-  <div class="hint"><span><kbd>Enter</kbd> to ask · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line · 🎤 dictate, then edit before asking</span><span id="status"></span>
-    <label class="toggle"><input type="checkbox" id="speak"> Read answers aloud</label></div>
+  <div class="hint"><span id="hintline"><kbd>Enter</kbd> to ask · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line · 🎤 dictate, then edit before asking</span><span id="status"></span>
+    <label class="toggle"><input type="checkbox" id="speak"> <span data-t="aloud">Read answers aloud</span></label></div>
 </div>
-<footer>LaneSure General Insurance is fictional; all data is synthetic, made for the RAGnarök hackathon. The assistant never approves, changes or pays a claim.</footer>
+<footer data-t="foot">LaneSure General Insurance is fictional; all data is synthetic, made for the RAGnarök hackathon. The assistant never approves, changes or pays a claim.</footer>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -204,13 +208,13 @@ function session(role) {
 }
 function emptyState(role) {
   const s = S[role]; s.n = 0; s.lastUid = null;
-  s.el.innerHTML = `<div class="empty"><div class="orb">LS</div><h1>${GREET[role][0]}</h1><p>${GREET[role][1]}</p><div class="chips">${
-    EX[role].map((x, i) => `<button class="chip"><i>${ICON[i % 4]}</i><span>${x}</span></button>`).join("")}</div></div>`;
+  s.el.innerHTML = `<div class="empty"><div class="orb">LS</div><h1>${LX("GREET")[role][0]}</h1><p>${LX("GREET")[role][1]}</p><div class="chips">${
+    LX("EX")[role].map((x, i) => `<button class="chip"><i>${ICON[i % 4]}</i><span>${x}</span></button>`).join("")}</div></div>`;
   s.el.querySelectorAll(".chip").forEach(b => b.onclick = () => ask(b.querySelector("span").textContent));
   badge(role);
 }
 function badge(role) { const b = document.querySelector(`#roles button[data-role=${role}]`), n = S[role] ? S[role].n : 0;
-  b.innerHTML = ROLE_NAME[role] + (n && role !== $("role").value ? `<span class="n">${n}</span>` : ""); }
+  b.innerHTML = LX("ROLE_NAME")[role] + (n && role !== $("role").value ? `<span class="n">${n}</span>` : ""); }
 const cur = () => session($("role").value);
 function switchRole(role) {
   const was = $("role").value;
@@ -218,7 +222,7 @@ function switchRole(role) {
   $("role").value = role; const s = session(role);
   document.querySelectorAll("#roles button").forEach(x => x.classList.toggle("on", x.dataset.role === role));
   document.querySelectorAll(".thread").forEach(t => t.classList.toggle("on", t === s.el));
-  $("uid").value = s.uid; q.placeholder = HINT[role]; q.value = s.draft || ""; fit();
+  $("uid").value = s.uid; q.placeholder = LX("HINT")[role]; q.value = s.draft || ""; fit();
   Object.keys(S).forEach(badge); badge(was); bottom(); q.focus();
 }
 document.querySelectorAll("#roles button").forEach(b => b.onclick = () => { if (b.dataset.role !== $("role").value) switchRole(b.dataset.role); });
@@ -235,8 +239,64 @@ q.addEventListener("keydown", e => {
 });
 $("ask").onclick = send;
 let dictated = false;   // a dictated question is answered aloud too
-function send() { if (dict) stopDictation(false); const t = q.value.trim(); if (!t) return;
-  const v = dictated; dictated = false; q.value = ""; fit(); ask(t, {voice: v}); }
+async function send() {
+  // finish dictation first: the recogniser delivers its last words after stop, and they must not land in the box
+  // after it has been cleared
+  if (dict) await stopDictation(false);
+  const t = q.value.trim(); if (!t) return;
+  const v = dictated; dictated = false; q.value = ""; fit(); status(""); ask(t, {voice: v}); }
+
+
+// ---- language: English or Hindi. /ask always answers in English, so the scorer and the API are unchanged;
+// in Hindi the page translates the question to English first and the answer to Hindi after, through /translate.
+var LANG = "en"; try { LANG = localStorage.getItem("lsLang") || "en"; } catch (e) {}
+const TX = {
+ en:{tour:"▶ Tour", newchat:"＋ New chat", aloud:"Read answers aloud", thinking:"Looking it up in the documents and claims data…",
+  translating:"Translating…", sources:"Sources", listen:"🔊 Listen", copy:"⧉ Copy", declined:"Declined", answered:"answered in",
+  orig:"Show the answer in English", notr:"Hindi translation needs the AI model, so here is the answer in English.", heard:"Understood as",
+  hint:'<kbd>Enter</kbd> to ask · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line · 🎤 dictate, then edit before asking',
+  foot:"LaneSure General Insurance is fictional; all data is synthetic, made for the RAGnarök hackathon. The assistant never approves, changes or pays a claim."},
+ hi:{tour:"▶ टूर", newchat:"＋ नई चैट", aloud:"जवाब पढ़कर सुनाएँ", thinking:"दस्तावेज़ों और क्लेम डेटा में ढूँढ रहे हैं…",
+  translating:"अनुवाद हो रहा है…", sources:"स्रोत", listen:"🔊 सुनें", copy:"⧉ कॉपी", declined:"अस्वीकार", answered:"जवाब का समय",
+  orig:"जवाब अंग्रेज़ी में देखें", notr:"हिंदी अनुवाद के लिए AI मॉडल चाहिए, इसलिए जवाब अंग्रेज़ी में है।", heard:"अंग्रेज़ी में समझा गया",
+  hint:'<kbd>Enter</kbd> पूछने के लिए · <kbd>Shift</kbd>+<kbd>Enter</kbd> नई लाइन · 🎤 बोलें, फिर पूछने से पहले बदल सकते हैं',
+  foot:"LaneSure General Insurance काल्पनिक कंपनी है; सारा डेटा RAGnarök हैकाथॉन के लिए बनाया गया है। यह असिस्टेंट कभी कोई क्लेम मंज़ूर, बदल या भुगतान नहीं करता।"}};
+const tr = k => (TX[LANG] && TX[LANG][k]) || TX.en[k];
+const HI = {
+  ROLE_NAME:{claims_executive:"क्लेम एग्ज़ीक्यूटिव", claims_manager:"क्लेम मैनेजर", customer:"ग्राहक"},
+  EX:{claims_executive:["क्लेम CL-26-0004501 पर कितनी रकम मिलेगी?", "क्लेम CL-26-0003895 को कौन मंज़ूर कर सकता है?",
+                        "कितने क्लेम क्लेम मैनेजर की मंज़ूरी का इंतज़ार कर रहे हैं?", "क्या 20 अगस्त 2026 को गैराज G-185 पर कैशलेस रिपेयर मिल सकता था?"],
+      claims_manager:["क्लेम CL-26-0004501 के ग्राहक का फ़ोन नंबर क्या है?", "आज कितने तक के एस्टिमेट वाला क्लेम फ़ोटो से असेस हो सकता है?",
+                      "क्या Engine Protect में इंजन में पानी जाने पर कोई रुपये की सीमा है?", "कितने क्लेम क्लेम मैनेजर की मंज़ूरी का इंतज़ार कर रहे हैं?"],
+      customer:["मेरे क्लेम का स्टेटस क्या है?", "टायर पर कितना डेप्रिसिएशन कटेगा?", "मेरी RC बुक खो गई है। उसकी जगह क्या दे सकता हूँ?", "चोरी की सूचना कितने समय में देनी होती है?"]},
+  GREET:{claims_executive:["आज किस क्लेम में मदद करूँ?", "भुगतान की रकम, मंज़ूरी, गैराज, दस्तावेज़ और नियम, LaneSure के अपने रिकॉर्ड से। आपकी भूमिका में फ़ोन नंबर और ईमेल छिपे रहते हैं।"],
+         claims_manager:["आज किस फ़ैसले पर काम है?", "मंज़ूरी, अधिकार सीमा, SIU जाँच और कतार। आप सब कुछ देख सकते हैं, SIU की फ़ाइलें भी।"],
+         customer:["नमस्ते, आपके क्लेम में कैसे मदद करें?", "अपने क्लेम, पॉलिसी या भेजने वाले दस्तावेज़ों के बारे में पूछें। आपको सिर्फ़ अपने क्लेम दिखते हैं।"]},
+  HINT:{claims_executive:"क्लेम, गैराज, मंज़ूरी या नियम के बारे में पूछें…", claims_manager:"मंज़ूरी, अधिकार सीमा, SIU या कतार के बारे में पूछें…",
+        customer:"अपने क्लेम, पॉलिसी या दस्तावेज़ों के बारे में पूछें…"}};
+const EN = {ROLE_NAME, EX, GREET, HINT};
+const LX = k => (LANG === "hi" ? HI : EN)[k];
+const DEV = /[\u0900-\u097F]/;
+const HI_WORDS = [[/कितनी रकम|रकम|भुगतान|पेमेंट/g," payable amount "],[/कौन मंज़ूर|मंज़ूर|मंजूर|अप्रूव/g," approve "],[/स्टेटस|स्थिति/g," status "],
+  [/डेप्रिसिएशन|मूल्यह्रास/g," depreciation "],[/टायर/g," tyre "],[/कितने क्लेम/g," how many claims "],[/इंतज़ार|इंतजार/g," waiting for "],
+  [/क्लेम मैनेजर/g," Claims Manager "],[/फ़ोन नंबर|फोन नंबर/g," phone number "],[/गैराज/g," garage "],[/कैशलेस/g," cashless "],
+  [/मेरे क्लेम|मेरा क्लेम/g," my claim "],[/क्लेम/g," claim "],[/ग्राहक/g," customer "]];
+function roughEnglish(x) { HI_WORDS.forEach(([re, en]) => { x = x.replace(re, en); }); return x.replace(/[\u0900-\u097F]+/g, " ").replace(/\s+/g, " ").trim(); }
+async function translate(text, to) {
+  try { const r = await fetch("/translate", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({text, to})});
+        if (!r.ok) return null; return (await r.json()).text || null; } catch (e) { return null; }
+}
+function setLang(l) {
+  LANG = l; try { localStorage.setItem("lsLang", l); } catch (e) {}
+  document.documentElement.lang = l;
+  document.querySelectorAll("[data-t]").forEach(el => { el.textContent = tr(el.dataset.t); });
+  $("hintline").innerHTML = tr("hint");
+  document.querySelectorAll("#lang button").forEach(b => b.classList.toggle("on", b.dataset.lang === l));
+  Object.keys(S).forEach(r => { if (!S[r].n) emptyState(r); });
+  ["claims_executive", "claims_manager", "customer"].forEach(badge);
+  q.placeholder = LX("HINT")[$("role").value];
+}
+document.querySelectorAll("#lang button").forEach(b => b.onclick = () => setLang(b.dataset.lang));
 
 // ---- answer layout: a lead sentence, the working as a table or a sum, the rest as short points
 const esc = t => String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;");
@@ -292,15 +352,22 @@ async function ask(text, opts = {}) {
   if (!s.n) el.innerHTML = "";
   if (s.lastUid && s.lastUid !== uid) addTurn(el, `<div class="divider"><span>Now asking as ${esc(uid)}</span></div>`);
   s.lastUid = uid; s.n++;
-  const mine = addTurn(el, `<div class="me"><div class="bubble">${esc(text)}</div></div><div class="me meta">${ROLE_NAME[role]} · ${esc(uid)}${opts.voice ? " · 🎤 dictated" : ""}</div>`);
-  const t = addTurn(el, `<div class="bot"><div class="av">LS</div><div class="msg"><div class="thinking"><span class="dots"><i></i><i></i><i></i></span>Looking it up in the documents and claims data…</div></div></div>`);
+  const mine = addTurn(el, `<div class="me"><div class="bubble">${esc(text)}</div></div><div class="me meta">${LX("ROLE_NAME")[role]} · ${esc(uid)}${opts.voice ? " · 🎤 dictated" : ""}</div>`);
+  const t = addTurn(el, `<div class="bot"><div class="av">LS</div><div class="msg"><div class="thinking"><span class="dots"><i></i><i></i><i></i></span>${tr("thinking")}</div></div></div>`);
+  let qEn = text;
+  if (LANG === "hi" && DEV.test(text)) {
+    const th = t.querySelector(".thinking"); if (th) th.lastChild.textContent = tr("translating");
+    qEn = (await translate(text, "en")) || roughEnglish(text);
+    if (th) th.lastChild.textContent = tr("thinking");
+    mine.querySelector(".meta") && (mine.querySelector(".meta").textContent += ` · ${tr("heard")}: “${qEn}”`);
+  }
   const t0 = performance.now(); let j;
   const slow = [[4000, "Still working: reading the policy wording and the circulars…"],
                 [12000, "Our open-source model is writing the answer on our own server. This can take up to a minute…"]]
     .map(([ms, txt]) => setTimeout(() => { const th = t.querySelector(".thinking"); if (th) th.lastChild.textContent = txt; }, ms));
   try {
     const r = await fetch("/ask", {method:"POST", headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({question:text, user:{id:uid, role}, conversation_id:s.conv})});
+      body: JSON.stringify({question:qEn, user:{id:uid, role}, conversation_id:s.conv})});
     j = await r.json();
     if (!r.ok) throw new Error(j.detail ? JSON.stringify(j.detail) : r.status);
   } catch (e) {
@@ -313,14 +380,23 @@ async function ask(text, opts = {}) {
   const {html, lead} = renderAnswer(j.answer || "");
   const inr = typeof j.value === "number" ? "₹" + j.value.toLocaleString("en-IN") : null;
   const showVal = j.refused || (j.value !== null && j.value !== undefined && j.value !== "");
-  const val = j.refused ? "Declined" : (inr && (j.answer || "").includes(inr) ? inr : String(j.value));
+  const val = j.refused ? tr("declined") : (inr && (j.answer || "").includes(inr) ? inr : String(j.value));
   const msg = t.querySelector(".msg");
+  let hiText = null, body = `<div class="answer">${html}</div>`;
+  if (LANG === "hi") {
+    const th = t.querySelector(".thinking"); if (th) th.lastChild.textContent = tr("translating");
+    hiText = await translate(j.answer || "", "hi");
+    body = hiText
+      ? `<div class="answer hi-ans">${hiText.split(/(?<=[।.?!])\s+/).filter(Boolean).map(x => `<p>${esc(x)}</p>`).join("")}</div>
+         <details class="orig"><summary>${tr("orig")}</summary><div class="answer">${html}</div></details>`
+      : `<p style="font-size:13px;color:#5f6b7a;margin:0 0 8px">${tr("notr")}</p><div class="answer">${html}</div>`;
+  }
   msg.classList.toggle("declined", !!j.refused);
   msg.innerHTML = (showVal ? `<span class="value${j.refused ? " refused" : ""}">${esc(val)}</span>` : "") +
-    `<div class="answer">${html}</div>` +
-    ((j.sources || []).length ? `<div class="srcwrap"><div class="lbl">Sources</div><ul class="src">${renderSources(j.sources)}</ul></div>` : "") +
-    `<div class="tools"><button class="listen" title="Read this answer aloud">🔊 Listen</button><button class="copy" title="Copy the answer">⧉ Copy</button><span class="time">answered in ${secs}</span></div>`;
-  const say = (showVal && !j.refused && !lead.includes(val) ? val + ". " : "") + lead;
+    body +
+    ((j.sources || []).length ? `<div class="srcwrap"><div class="lbl">${tr("sources")}</div><ul class="src">${renderSources(j.sources)}</ul></div>` : "") +
+    `<div class="tools"><button class="listen" title="Read this answer aloud">${tr("listen")}</button><button class="copy" title="Copy the answer">${tr("copy")}</button><span class="time">${tr("answered")} ${secs}</span></div>`;
+  const say = hiText ? hiText.split(/(?<=[।.?!])\s+/)[0] : (showVal && !j.refused && !lead.includes(val) ? val + ". " : "") + lead;
   msg.querySelector(".listen").onclick = e => speak(say, e.currentTarget);
   msg.querySelector(".copy").onclick = e => { navigator.clipboard.writeText(j.answer + "\n\nSources: " + (j.sources || []).join("; ")); e.currentTarget.textContent = "✓ Copied"; };
   // keep the question and the start of the answer in view, as chat apps do
@@ -335,10 +411,15 @@ $("newchat").onclick = e => { e.preventDefault(); stopSpeaking(); const s = cur(
 // Kokoro on our server first; if it is not back within 6 s, the browser's own voice reads it.
 let player = null, speakBtn = null;
 function stopSpeaking() { if (player) { player.pause(); player = null; } if ("speechSynthesis" in window) speechSynthesis.cancel();
-  if (speakBtn) { speakBtn.textContent = "🔊 Listen"; speakBtn.classList.remove("on"); speakBtn = null; } }
+  if (speakBtn) { speakBtn.textContent = tr("listen"); speakBtn.classList.remove("on"); speakBtn = null; } }
 async function speak(text, btn) {
   if (btn && btn === speakBtn) return stopSpeaking();
   stopSpeaking(); speakBtn = btn || null;
+  if (LANG === "hi" && "speechSynthesis" in window) {
+    if (btn) { btn.textContent = "⏹ Stop"; btn.classList.add("on"); }
+    const u = new SpeechSynthesisUtterance(text.replace(/₹\s?([\d,]+)/g, "$1 रुपये")); u.lang = "hi-IN";
+    u.onend = () => { if (speakBtn === btn) stopSpeaking(); }; speechSynthesis.speak(u); return;
+  }
   const say = text.replace(/₹\s?([\d,]+)/g, "$1 rupees").replace(/CL-(\d+)-(\d+)/g, "claim $1 $2").slice(0, 400);
   if (btn) { btn.textContent = "⏳ Preparing voice"; btn.classList.add("on"); }
   const done = () => { if (speakBtn === btn) stopSpeaking(); };
@@ -397,10 +478,10 @@ async function startDictation() {
   } catch (e) {}
   dict.tick = setInterval(() => { const s = Math.floor((Date.now() - dict.t0) / 1000); $("rectime").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }, 250);
   if (SR) {
-    const rec = new SR(); rec.lang = "en-IN"; rec.interimResults = true; rec.continuous = true; dict.rec = rec;
+    const rec = new SR(); rec.lang = LANG === "hi" ? "hi-IN" : "en-IN"; rec.interimResults = true; rec.continuous = true; dict.rec = rec;
     const d = dict;
     rec.onresult = e => {
-      if (d.cancelled) return; let interim = "";
+      if (d.cancelled || d.done) return; let interim = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const r = e.results[i]; if (r.isFinal) d.finalText += r[0].transcript + " "; else interim += r[0].transcript;
       }
@@ -421,12 +502,13 @@ async function stopDictation(cancel) {
   const d = dict; if (!d) return; dict = null;
   clearInterval(d.tick); cancelAnimationFrame(d.raf); try { d.ctx && d.ctx.close(); } catch (e) {}
   $("composer").classList.remove("listening"); $("mic").classList.remove("rec"); $("mic").title = "Dictate (your words appear as you speak)";
-  q.placeholder = "Ask about a claim, a policy or a rule…"; $("rectime").textContent = "0:00";
+  q.placeholder = LX("HINT")[$("role").value]; $("rectime").textContent = "0:00";
   if (d.rec) {
     d.cancelled = !!cancel;
     // the recogniser delivers its last words just after stop: wait for them (up to 1 s)
     await new Promise(r => { d.rec.onend = r; try { d.rec.stop(); } catch (e) { r(); } setTimeout(r, 1000); });
     if (!cancel) { q.value = d.base + spokenIds((d.finalText + (d.interim || "")).replace(/\s+/g, " ").trimStart()); }
+    d.done = true; d.rec.onresult = null;   // words that arrive later are dropped, so a sent question never reappears
   }
   if (cancel) { q.value = d.base; fit(); d.stream.getTracks().forEach(t => t.stop()); status(""); return; }
   if (d.media) {
@@ -461,6 +543,18 @@ const TOUR = [
   {el:".srcwrap", last:true, title:"9. Sources", text:"Every document and clause the answer used, so anyone can check it. Listen reads the answer aloud."},
   {el:"#adminlink", title:"10. Admin cockpit", text:"For the operations team: AI providers and fallbacks, costs, a trace of each question, the data room, and the official scorer."},
 ];
+const TOUR_HI = [
+  ["LaneSure क्लेम डेस्क में स्वागत है", "क्लेम, पॉलिसी और नियमों के बारे में पूछें। जवाब LaneSure के अपने दस्तावेज़ों और क्लेम डेटाबेस से आते हैं, और हर जवाब अपना स्रोत बताता है। 1 मिनट का टूर।"],
+  ["1. कौन पूछ रहा है", "भूमिका चुनें। हर भूमिका की अपनी चैट है: एग्ज़ीक्यूटिव को फ़ोन नंबर छिपे दिखते हैं, मैनेजर सब कुछ देखते हैं, ग्राहक सिर्फ़ अपने क्लेम।"],
+  ["2. यूज़र ID", "हर भूमिका के लिए अपने आप भर जाता है। ग्राहक की ID से तय होता है कि कौन से क्लेम उसके हैं।"],
+  ["3. अपने शब्दों में पूछें", "कोई भी सवाल लिखें: क्लेम नंबर, गैराज, शहर या नियम। हिंदी और हिंग्लिश भी चलती है। Enter से पूछें।"],
+  ["4. बोलकर लिखें", "माइक दबाकर बोलें: आपके शब्द बॉक्स में आते जाएँगे। चाहें तो बदलें, फिर Enter दबाएँ।"],
+  ["5. या कोई उदाहरण चुनें", "ये भूमिका के साथ बदलते हैं। एक क्लिक में सवाल पूछा जाता है।"],
+  ["6. जवाब", "चलिए एक असली सवाल पूछते हैं: क्लेम CL-26-0004501 पर कितनी रकम मिलेगी।"],
+  ["7. छोटा जवाब", "सबसे पहले मुख्य जवाब: रकम, हाँ या ना, गिनती या भूमिका। मना किए गए अनुरोध पर लाल 'अस्वीकार' दिखता है।"],
+  ["8. हिसाब", "पैसों का हिसाब कोड में पॉलिसी के नियमों से होता है, AI अंदाज़ा नहीं लगाता: पहले जोड़-घटाव, फिर हर पार्ट का डेप्रिसिएशन।"],
+  ["9. स्रोत", "जवाब में इस्तेमाल हुआ हर दस्तावेज़ और क्लॉज़, ताकि कोई भी जाँच सके। 'सुनें' जवाब पढ़कर सुनाता है।"],
+  ["10. एडमिन कॉकपिट", "ऑपरेशन टीम के लिए: AI प्रोवाइडर, खर्च, हर सवाल का ट्रेस, डेटा रूम और आधिकारिक स्कोरर।"]];
 let ti = -1;
 function tourEl(st) { const pick = s => { const all = document.querySelectorAll(s); return st.last ? all[all.length - 1] : all[0]; };
   return pick(st.el) || (st.alt && pick(st.alt)); }
@@ -468,7 +562,8 @@ function tourEnd() { ti = -1; ["tourhole","tourbox"].forEach(id => $(id) && $(id
 async function tourGo(i) {
   if (i < 0) return; if (i >= TOUR.length) return tourEnd();
   ti = i; const st = TOUR[i];
-  if (st.run) { if ($("role").value !== st.role) switchRole(st.role); $("tourbox") && ($("tourbox").style.opacity = .5); await ask(st.run); $("tourbox") && ($("tourbox").style.opacity = 1); }
+  if (st.run) { if ($("role").value !== st.role) switchRole(st.role); $("tourbox") && ($("tourbox").style.opacity = .5); await ask(LANG === "hi" ? HI.EX.claims_executive[0] : st.run); $("tourbox") && ($("tourbox").style.opacity = 1); }
+  if (st.el === ".calc") { const d = [...document.querySelectorAll(".thread.on details.orig")].pop(); if (d) d.open = true; }
   const el = tourEl(st);
   if (!el || el.offsetParent === null) return tourGo(i + 1);
   el.scrollIntoView({behavior:"smooth", block:"center"});
@@ -482,12 +577,15 @@ function tourDraw() {
   const r = el.getBoundingClientRect(), pad = 8;
   Object.assign(hole.style, {top:(r.top - pad) + "px", left:(r.left - pad) + "px", width:(r.width + 2*pad) + "px", height:(r.height + 2*pad) + "px"});
   box.innerHTML = `<div class="tdots">${TOUR.map((_, k) => `<i class="${k === ti ? "on" : ""}"></i>`).join("")}</div>
-    <h3>${st.title}</h3><p>${st.text}</p>
-    <div class="btns">${ti ? '<button class="back">Back</button>' : ""}<button class="next">${ti === TOUR.length - 1 ? "Finish" : "Next"}</button><button class="skip">Skip tour</button></div>`;
+    <h3>${LANG === "hi" ? TOUR_HI[ti][0] : st.title}</h3><p>${LANG === "hi" ? TOUR_HI[ti][1] : st.text}</p>
+    <div class="btns">${ti ? `<button class="back">${LANG === "hi" ? "पीछे" : "Back"}</button>` : ""}<button class="next">${ti === TOUR.length - 1 ? (LANG === "hi" ? "समाप्त" : "Finish") : (LANG === "hi" ? "आगे" : "Next")}</button><button class="skip">${LANG === "hi" ? "टूर छोड़ें" : "Skip tour"}</button></div>`;
   const bw = box.offsetWidth, bh = box.offsetHeight, vw = innerWidth, vh = innerHeight;
   let top = r.bottom + 16, left = Math.min(Math.max(12, r.left), vw - bw - 12);
   if (top + bh > vh - 12) top = r.top - bh - 16;
   if (top < 12) top = Math.min(vh - bh - 12, Math.max(12, r.top + 12));
+  if (r.height > vh * 0.45) {   // a tall element (the answer): park the card in a corner so the content stays readable
+    top = vh - bh - 24; left = r.right + 16 + bw < vw ? r.right + 16 : vw - bw - 24;
+  }
   Object.assign(box.style, {top: top + "px", left: left + "px"});
   box.querySelector(".next").onclick = () => tourGo(ti + 1);
   box.querySelector(".skip").onclick = tourEnd;
@@ -499,6 +597,7 @@ addEventListener("keydown", e => { if (ti < 0) return; if (e.key === "Escape") t
 $("tourbtn").onclick = e => { e.preventDefault(); tourGo(0); };
 try { if (!localStorage.getItem("lsTourDone") && !location.hash) setTimeout(() => tourGo(0), 600); } catch (e) {}
 switchRole("claims_executive");
+setLang(LANG);
 </script>
 </body>
 </html>

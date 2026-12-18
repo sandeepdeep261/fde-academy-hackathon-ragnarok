@@ -71,6 +71,13 @@ pre,.txt{white-space:pre-wrap;background:#f8fafd;border:1px solid var(--line);bo
 .pw{position:relative}.pw input{padding-right:40px}.pw button{all:unset;position:absolute;right:10px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--mut)}
 .filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding-bottom:14px;border-bottom:1px solid var(--line2)}.filters label{display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:7px 11px;font-size:13px;background:#fff;cursor:pointer}
 .mname b{display:block}.mname .mono{color:var(--mut)}
+
+#athole{position:fixed;z-index:9001;border-radius:12px;box-shadow:0 0 0 9999px rgba(10,16,35,.6);outline:2px solid #a5b4fc;outline-offset:3px;transition:all .3s ease;pointer-events:none}
+#atbox{position:fixed;z-index:9002;width:350px;max-width:calc(100vw - 24px);background:var(--panel);color:var(--tx);border-radius:14px;padding:16px 18px 14px;box-shadow:0 14px 44px rgba(0,0,0,.3);transition:top .3s ease,left .3s ease}
+#atbox h3{margin:4px 0 6px;font-size:16.5px}#atbox p{margin:0 0 12px;font-size:14px;line-height:1.55}
+#atbox .tdots{display:flex;gap:4px;margin-bottom:10px;flex-wrap:wrap}#atbox .tdots i{width:6px;height:6px;border-radius:50%;background:var(--line)}#atbox .tdots i.on{background:var(--acc);width:16px;border-radius:4px}
+#atbox .btns{display:flex;gap:8px;align-items:center}#atbox .btns button{font:inherit;font-size:13.5px;font-weight:600;padding:7px 14px;border-radius:9px;cursor:pointer;border:1.5px solid var(--acc)}
+#atbox .nx{background:var(--acc);color:#fff}#atbox .bk{background:var(--panel);color:var(--acc)}#atbox .sk{margin-left:auto;background:none!important;border:0!important;color:var(--mut);font-weight:500!important;padding:7px 4px!important}
 </style></head><body>
 
 <div id="login"><div class="card"><div class="brand" style="padding:0 0 16px"><div class="logo">L</div><div><b>LaneSure</b><small>Admin cockpit</small></div></div>
@@ -85,7 +92,7 @@ pre,.txt{white-space:pre-wrap;background:#f8fafd;border:1px solid var(--line);bo
  <div class="me"><div class="av" id="meav">A</div><div style="flex:1;min-width:0"><b id="mename">admin</b><div class="small mut">Administrator</div></div><button class="btn sm ghost" title="Sign out" onclick="logout()">⎋</button></div>
 </aside>
 <div>
- <div class="top"><h1 id="title">Dashboard</h1><div class="sp"></div><a class="btn sm" href="/" target="_blank">Open the assistant ↗</a></div>
+ <div class="top"><h1 id="title">Dashboard</h1><div class="sp"></div><button class="btn sm" id="atourbtn" onclick="atour(0)">▶ Tour</button><a class="btn sm" id="openasst" href="/" target="_blank">Open the assistant ↗</a></div>
  <div class="subtitle" id="subtitle"></div>
 <main>
 <div id="defpw" class="alert info" style="display:none"><span>🔑</span><div><b>You are using the default password.</b>Change it in <a href="#settings">Settings</a> before sharing this URL.</div></div>
@@ -180,7 +187,7 @@ const ago=t=>{const s=Math.round(Date.now()/1000-t);return s<60?s+" s ago":s<360
 function showLogin(){$("appwrap").style.display="none";$("login").classList.add("on");setTimeout(()=>$("lp").focus(),50)}
 async function login(){$("lerr").textContent="";try{const r=await J("/admin/api/login",{method:"POST",body:JSON.stringify({username:$("lu").value,password:$("lp").value})});$("lp").value="";enter(r)}catch(e){$("lerr").textContent=e.message}}
 async function logout(){await fetch("/admin/api/logout",{method:"POST"});showLogin()}
-function enter(me){$("login").classList.remove("on");$("appwrap").style.display="grid";$("mename").textContent=me.user;$("meav").textContent=(me.user[0]||"A").toUpperCase();$("defpw").style.display=me.default_password?"flex":"none";go(location.hash.slice(1).split("/")[0]||"dashboard")}
+function enter(me){$("login").classList.remove("on");$("appwrap").style.display="grid";$("mename").textContent=me.user;$("meav").textContent=(me.user[0]||"A").toUpperCase();$("defpw").style.display=me.default_password?"flex":"none";try{if(!localStorage.getItem("lsAdminTourDone"))setTimeout(()=>atour(0),900)}catch(e){}go(location.hash.slice(1).split("/")[0]||"dashboard")}
 fetch("/admin/api/me").then(r=>r.ok?r.json():null).then(me=>me?enter(me):showLogin());
 
 // ---------------- navigation
@@ -394,4 +401,47 @@ async function loadKeys(){const [d]=await Promise.all([J("/admin/api/keys"),getI
  $("keyrows").innerHTML=d.keys.filter(k=>!own.has(k.name)).map(k=>`<tr><td class="mono">${esc(k.name)}${k.note?`<div class="mut small">${esc(k.note)}</div>`:""}</td><td>${k.set?`<span class="pill ok">set · ${esc(k.source)}</span>`:'<span class="pill warn">not set</span>'}</td>
  <td><div class="keyrow"><input id="kv_${k.name}" type="password" autocomplete="off" placeholder="new value"><button class="btn sm pri" onclick="saveKey('${k.name}','kv_${k.name}')">Save</button>${k.source==="console"?`<button class="btn sm" onclick="clearKey('${k.name}')">Remove</button>`:""}</div></td></tr>`).join("")||'<tr><td class="empty">No other secrets.</td></tr>'}
 async function changePw(){try{await J("/admin/api/password",{method:"POST",body:JSON.stringify({current:$("pwc").value,new:$("pwn").value,username:$("pwu").value})});toast("Password changed: sign in again");showLogin()}catch(e){toast(e.message)}}
+
+// ---------------- guided tour of the cockpit: opens each page and spotlights the part that matters
+const ATOUR=[
+ {page:"dashboard",el:"#nav",title:"Welcome to the admin cockpit",text:"This is where the team that runs the claims assistant watches it, configures its AI and checks its quality. The menu groups the pages: Operate, Knowledge, Quality and Admin. A 2-minute tour."},
+ {page:"dashboard",el:"#kpis",title:"1. Dashboard: health at a glance",text:"Documents read and how many clause-level chunks they became, AI providers connected, AI calls today with failures and cost, and the scenario score. Most answers need no AI call: amounts, dates and refusals come from the rules engine."},
+ {page:"dashboard",el:"#dpipes",card:true,title:"2. Live AI routing",text:"Which provider is serving each job right now: answering, reading scans, listening and speaking. If one fails, the next in line takes over automatically."},
+ {page:"dashboard",el:"#dscore",card:true,title:"3. Scorecard",text:"The official hackathon scorer, run through the same code as the live API, so the number reflects what judges and users actually get."},
+ {page:"ai",tab:"pipeline",el:"#pipes > *",title:"4. AI Management: the pipeline",text:"For each job, an ordered chain of providers with primary and fallback roles. Reorder, switch off or test any link. Open-source models on our own server are always the last fallback."},
+ {page:"ai",tab:"providers",el:"#pcards",title:"5. Providers",text:"Connect any AI provider with its address and key. Keys are write-only: stored on the server and never shown again, only their last 4 characters."},
+ {page:"ai",tab:"costs",el:"#ckpis",title:"6. Costs",text:"Every model call is logged with its tokens and price, by provider and model, so spend never surprises anyone."},
+ {page:"integrations",el:"#voicepipes",card:true,title:"7. Integrations: voice",text:"How the assistant hears and speaks: open-source speech on our server first, then a cloud provider, then the browser's own voice."},
+ {page:"data",el:"#drop",card:true,title:"8. Data room: add documents",text:"Drop in a new circular, wording or price list. It is read, classified and searchable in about a minute, with no redeploy."},
+ {page:"data",el:"#docrows",card:true,title:"9. How each file was read",text:"Every file with its type, status (in force, withdrawn, draft, archived) and the reader that read it: text, OCR, spreadsheet formulas, speech. Click a file to see its chunks."},
+ {page:"lab",el:"#lq",card:true,title:"10. Retrieval lab",text:"One question through keyword search, hybrid search and the full pipeline, side by side. The deciding clause should come first: this is how we find and fix retrieval misses."},
+ {page:"conversations",el:"#trrows",card:true,title:"11. Conversations",text:"Every question asked, with its route, each provider tried, the answer and its sources. Personal data stays masked for the asker's role."},
+ {page:"eval",el:"#scorecards",title:"12. Evaluation",text:"The scorer with AI on and off. The gap shows exactly what the models add; everything else is rules in code that can be explained clause by clause."},
+ {page:"settings",el:"#pwn",card:true,title:"13. Settings",text:"Change the admin password (stored as a hash) and manage other secrets. Change the default password before sharing this URL."},
+ {page:null,el:"#openasst",title:"14. Back to the assistant",text:"Open the assistant the claims desk and customers use. Everything you configure here applies to it straight away."}];
+let ati=-1;
+function atEl(st){const e=document.querySelector(st.el);return e&&st.card?(e.closest(".card")||e):e}
+function atEnd(){ati=-1;["athole","atbox"].forEach(id=>$(id)&&$(id).remove());try{localStorage.setItem("lsAdminTourDone","1")}catch(e){}}
+function atour(i){if(i<0)return;if(i>=ATOUR.length)return atEnd();ati=i;const st=ATOUR[i];
+ if(st.page&&document.querySelector("section.on")?.id!==st.page)go(st.page);
+ if(st.tab)aiTab(st.tab);
+ let tries=0;const wait=()=>{const el=atEl(st);
+  if(el&&el.offsetHeight<30&&tries++<10)return setTimeout(wait,200);   // the page's data is still loading
+  if(!el||el.offsetParent===null&&getComputedStyle(el).position!=="fixed")return atour(i+1);
+  el.scrollIntoView({behavior:"smooth",block:el.offsetHeight>innerHeight*.7?"start":"center"});setTimeout(atDraw,380)};setTimeout(wait,250)}
+function atDraw(){if(ati<0)return;const st=ATOUR[ati],el=atEl(st);if(!el)return;
+ let h=$("athole"),b=$("atbox");if(!h){h=document.createElement("div");h.id="athole";document.body.appendChild(h)}if(!b){b=document.createElement("div");b.id="atbox";document.body.appendChild(b)}
+ const g=el.getBoundingClientRect(),pad=6,t0=Math.max(8,g.top),b0=Math.min(innerHeight-8,g.bottom);
+ const r={top:t0,bottom:b0,left:g.left,right:g.right,width:g.width,height:Math.max(20,b0-t0)};   // a tall table is clipped to the screen
+ Object.assign(h.style,{top:(r.top-pad)+"px",left:(r.left-pad)+"px",width:(r.width+2*pad)+"px",height:(r.height+2*pad)+"px"});
+ b.innerHTML=`<div class="tdots">${ATOUR.map((_,k)=>`<i class="${k===ati?"on":""}"></i>`).join("")}</div><h3>${st.title}</h3><p>${st.text}</p>
+  <div class="btns">${ati?`<button class="bk">Back</button>`:""}<button class="nx">${ati===ATOUR.length-1?"Finish":"Next"}</button><button class="sk">Skip tour</button></div>`;
+ const bw=b.offsetWidth,bh=b.offsetHeight,vw=innerWidth,vh=innerHeight;
+ let top=r.bottom+14,left=Math.min(Math.max(12,r.left),vw-bw-12);
+ if(r.right+16+bw<vw&&r.height>vh*.35){left=r.right+16;top=Math.max(12,Math.min(r.top,vh-bh-12))}
+ else{if(top+bh>vh-12)top=r.top-bh-14;if(top<12)top=vh-bh-20}
+ Object.assign(b.style,{top:top+"px",left:left+"px"});
+ b.querySelector(".nx").onclick=()=>atour(ati+1);b.querySelector(".sk").onclick=atEnd;const bk=b.querySelector(".bk");if(bk)bk.onclick=()=>atour(ati-1)}
+addEventListener("resize",()=>ati>=0&&atDraw());addEventListener("scroll",()=>ati>=0&&atDraw(),{passive:true,capture:true});
+addEventListener("keydown",e=>{if(ati<0)return;if(e.key==="Escape")atEnd();if(e.key==="ArrowRight")atour(ati+1);if(e.key==="ArrowLeft"&&ati)atour(ati-1)});
 </script></body></html>

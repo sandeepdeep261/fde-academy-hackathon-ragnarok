@@ -268,12 +268,12 @@
   {
    "id": "llm-ollama-local",
    "capability": "llm",
-   "kind": "openai_chat",
-   "label": "Qwen2.5 1.5B on our server (Ollama)",
+   "kind": "ollama_chat",
+   "label": "Open-source model on our server (Ollama)",
    "integration": "ollama",
    "model": "qwen2.5:1.5b",
-   "timeout": 45,
-   "max_tokens": 500,
+   "timeout": 90,
+   "max_tokens": 700,
    "open_source": true
   },
   {

@@ -872,7 +872,13 @@ def status(p):
             __import__(p["needs"])
         except Exception:
             ready, why = False, f"python package {p['needs']} not installed"
-    return {**{k: v for k, v in p.items()}, "ready": ready, "why_not": why,
+    extra = {}
+    if p.get("kind") == "ollama_chat":
+        inst = ollama_models(p) if ready else []
+        extra = {"installed": inst, "model": _ollama_pick(p) if inst else p.get("model")}
+        if ready and not inst:
+            ready, why = False, "no model installed in Ollama"
+    return {**{k: v for k, v in p.items()}, **extra, "ready": ready, "why_not": why,
             "calls": h.get("calls", 0), "failures": h.get("failures", 0), "last_ms": h.get("last_ms"),
             "last_error": h.get("last_error"), "circuit_open": h.get("open_until", 0) > time.time()}
 
@@ -931,6 +937,95 @@ def _openai(p, timeout=40):
     from openai import OpenAI
     return OpenAI(base_url=p["base_url"], api_key=_key(p), timeout=p.get("timeout", timeout), max_retries=0,
                   default_headers=p.get("headers") or None)
+
+
+_tags = {}   # ollama host -> (checked_at, [(name, size)])
+
+
+def _ollama_host(p):
+    return re.sub(r"/v1/?$", "", p["base_url"].rstrip("/"))
+
+
+def ollama_models(p):
+    """Installed local chat models, smallest first (cloud-proxied and embedding models left out)."""
+    host = _ollama_host(p)
+    at, rows = _tags.get(host, (0, []))
+    if time.time() - at > 30:
+        try:
+            with urllib.request.urlopen(host + "/api/tags", timeout=3) as r:
+                rows = sorted(((m["name"], m.get("size", 0)) for m in json.load(r).get("models", [])
+                               if m.get("size", 0) > 0 and not re.search(r"embed|cloud|bge|nomic|minilm", m["name"], re.I)), key=lambda x: x[1])
+        except Exception:
+            rows = []
+        _tags[host] = (time.time(), rows)
+    return [n for n, _ in rows]
+
+
+def _ollama_pick(p):
+    chosen = _read_state().get("local_models", {}).get(p["id"]) or p.get("model")
+    installed = ollama_models(p)
+    if chosen in installed or not installed:
+        return chosen
+    return installed[0]
+
+
+def llm_ollama(p, payload):
+    """The open-source fallback: whichever model is installed in Ollama on our server, with thinking off so a
+    reasoning model answers in seconds rather than minutes."""
+    model = _ollama_pick(p)
+    if not model:
+        raise NotAvailable("no model installed in Ollama")
+    user = payload["user"]
+    if "\nCONTEXT:\n" in user:   # on a CPU the prompt is the slow part: keep the best passages, shortened
+        head, ctx = user.split("\nCONTEXT:\n", 1)
+        parts = re.split(r"\n\n(?=\[\d+\] )", ctx)[:p.get("max_passages", 3)]
+        user = head + "\nCONTEXT:\n" + "\n\n".join(x[:p.get("passage_chars", 600)] for x in parts)
+    body = {"model": model, "stream": False, "think": False, "keep_alive": "24h",
+            "options": {"temperature": 0, "num_predict": min(payload.get("max_tokens", 900), p.get("max_tokens", 700))},
+            "messages": [{"role": "system", "content": payload["system"]}, {"role": "user", "content": user}]}
+    def call(b):
+        req = urllib.request.Request(_ollama_host(p) + "/api/chat", data=json.dumps(b).encode(), headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=p.get("timeout", 90)) as r:
+            return json.load(r)
+    try:
+        out = call(body)
+    except urllib.error.HTTPError as e:
+        if e.code == 400:            # an older Ollama, or a model without a thinking switch
+            body.pop("think")
+            out = call(body)
+        else:
+            raise
+    _usage_tl.tokens = (out.get("prompt_eval_count", 0) or 0, out.get("eval_count", 0) or 0)
+    return (out.get("message") or {}).get("content", "")
+
+
+def warm_local():
+    """Load the open-source model into memory in the background, so the first question is not kept waiting."""
+    def go():
+        for p in PROVIDERS:
+            if p.get("kind") == "ollama_chat" and not p.get("integ_off"):
+                try:
+                    m = _ollama_pick(p)
+                    if m:
+                        req = urllib.request.Request(_ollama_host(p) + "/api/generate", headers={"Content-Type": "application/json"},
+                                                     data=json.dumps({"model": m, "keep_alive": "24h", "prompt": ""}).encode())
+                        urllib.request.urlopen(req, timeout=300).read()
+                except Exception:
+                    pass
+    threading.Thread(target=go, daemon=True).start()
+
+
+def set_local_model(pid, model):
+    p = get(pid)
+    if not p or p.get("kind") != "ollama_chat":
+        raise ValueError("only the Ollama fallback has a model to choose")
+    if model and model not in ollama_models(p):
+        raise ValueError(f"{model} is not installed in Ollama: run 'ollama pull {model}' on the server")
+    with _lock:
+        st = _read_state()
+        _save(local_models={**st.get("local_models", {}), pid: model})
+        _reload()
+    warm_local()
 
 
 def llm_openai(p, payload):
@@ -1049,6 +1144,6 @@ def browser(p, payload):
     raise NotAvailable("runs in the user's browser")
 
 
-ADAPTERS = {"openai_chat": llm_openai, "openai_vision": ocr_vision, "rapidocr": ocr_rapid,
+ADAPTERS = {"openai_chat": llm_openai, "ollama_chat": llm_ollama, "openai_vision": ocr_vision, "rapidocr": ocr_rapid,
             "tesseract": ocr_tesseract, "openai_stt": stt_openai, "faster_whisper": stt_faster_whisper,
             "openai_tts": tts_openai, "kokoro": tts_kokoro, "browser": browser}

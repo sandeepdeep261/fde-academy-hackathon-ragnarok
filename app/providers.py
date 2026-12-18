@@ -1,23 +1,25 @@
-"""Provider registry: every AI capability is an ordered chain of providers, editable from the admin console.
+"""AI registry: integrations (AI services), pipelines (which service and model does each job, in what order) and the
+open-source engines that run on our own server as the last fallback of every pipeline.
 
 Capabilities
-  llm     chat completion (OpenAI-compatible: Groq, OpenRouter, Gemini, Ollama)
-  ocr     text from an image (vision model over an OpenAI-compatible API, PaddleOCR via RapidOCR, Tesseract)
-  stt     speech to text (Groq Whisper, faster-whisper locally)
-  tts     text to speech (Groq TTS, Kokoro-82M locally; the browser speaks when every server voice fails)
+  llm     chat completion: answers open questions from retrieved clauses
+  ocr     text from an image: scans, handwriting, screenshots, table images (at ingestion)
+  stt     speech to text: the spoken question, recorded calls
+  tts     text to speech: the answer read aloud
 
-Each provider has an order, an enabled flag and a role (primary or fallback). run() tries the enabled
-providers of a capability in order; a provider that fails 3 times in a row is skipped for 60 seconds
-(circuit breaker). Every attempt is recorded on the current request's trace (tracing.py).
+Integrations are OpenAI-compatible services (OpenRouter, Groq, OpenAI, Anthropic, DeepSeek, Gemini, Mistral, Together,
+xAI, a self-hosted Ollama, or any custom endpoint added in the console). A pipeline has up to three slots (primary,
+secondary, tertiary), each an integration plus a model. run() tries the slots in order, then the local open-source
+engines (PaddleOCR models, Tesseract, faster-whisper, Kokoro, a Qwen model on our server); for the language model the
+final fallback is built in: the rules engine and an extractive answer. A provider that fails 3 times in a row is
+skipped for 60 seconds (circuit breaker). Every attempt is recorded on the request's trace (tracing.py).
 
-Config: defaults live in config/providers.json (committed). Edits from the admin console are written to
-PROVIDERS_STATE (default app/cache/providers.local.json), never to the claims database. A provider names
-the variable that holds its key (key_env). The value comes from the console's key store (SECRETS_FILE,
-default app/cache/secrets.local.json, readable only by the server's user) or else from the environment.
-Keys are write-only: the console can set or clear one, and is told only whether it is set and where from.
-Providers added from the console (any OpenAI-compatible endpoint) are kept in the state file too.
+Config: defaults in config/ai.json (committed). Console edits go to PROVIDERS_STATE (default
+app/cache/providers.local.json). Keys are write-only: the console's key store (SECRETS_FILE, owner-only) or the host
+environment; the console is told only whether a key is set and where from.
 """
 import base64
+import contextvars
 import copy
 import io
 import json
@@ -25,20 +27,22 @@ import os
 import re
 import threading
 import time
+import urllib.request
 
 import tracing as tr
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DEFAULTS = os.path.join(HERE, "config", "providers.json")
+DEFAULTS = os.path.join(HERE, "config", "ai.json")
 STATE = os.environ.get("PROVIDERS_STATE", os.path.join(HERE, "cache", "providers.local.json"))
 CAPABILITIES = ("llm", "ocr", "stt", "tts")
-EDITABLE = ("enabled", "order", "role", "model", "base_url", "key_env", "voice", "timeout")
+KIND = {"llm": "openai_chat", "ocr": "openai_vision", "stt": "openai_stt", "tts": "openai_tts"}
+SLOTS = ("primary", "secondary", "tertiary")
 FAIL_LIMIT, COOLDOWN = 3, 60
 SECRETS = os.environ.get("SECRETS_FILE", os.path.join(HERE, "cache", "secrets.local.json"))
 NAME_OK = re.compile(r"^[A-Z][A-Z0-9_]{2,63}$")
 LOCKED = {"ADMIN_TOKEN"}            # the console's own gate is set on the host, never from the console
 EXTRA_SECRETS = {"SIU_PDF_PASSWORD": "Opens the SIU file at ingestion: takes effect at the next restart"}
-CUSTOM_KINDS = {"llm": "openai_chat", "ocr": "openai_vision", "stt": "openai_stt", "tts": "openai_tts"}
+MODELS_OFF = contextvars.ContextVar("models_off", default=False)   # scorecard "without AI": language models switched off
 
 _lock = threading.Lock()
 _health = {}   # provider id -> {"calls", "failures", "streak", "last_ms", "last_error", "open_until"}
@@ -48,98 +52,228 @@ class NotAvailable(Exception):
     """The provider cannot run here (no key, library not installed); try the next one without counting a failure."""
 
 
+def _defaults():
+    return json.load(open(DEFAULTS, encoding="utf-8"))
+
+
+def _read_state():
+    try:
+        return json.load(open(STATE, encoding="utf-8")) if os.path.exists(STATE) else {}
+    except Exception as e:
+        print(f"providers: ignoring unreadable {STATE}: {e}")
+        return {}
+
+
 def _load():
-    cfg = json.load(open(DEFAULTS, encoding="utf-8"))
-    if os.path.exists(STATE):
-        try:
-            over = json.load(open(STATE, encoding="utf-8"))
-            cfg["providers"] += [c for c in over.get("__custom__", []) if c.get("capability") in CUSTOM_KINDS]
-            for p in cfg["providers"]:
-                p.update({k: v for k, v in over.get(p["id"], {}).items() if k in EDITABLE})
-        except Exception as e:
-            print(f"providers: ignoring unreadable {STATE}: {e}")
-    return cfg
+    d, st = _defaults(), _read_state()
+    integ = {i["id"]: {**i, "custom": False} for i in d["integrations"]}
+    for c in st.get("custom_integrations", []):
+        integ[c["id"]] = {**c, "custom": True}
+    for i in integ.values():
+        if i.get("base_url_env") and os.environ.get(i["base_url_env"]):
+            i["base_url"] = os.environ[i["base_url_env"]]
+        i["models"] = st.get("models", {}).get(i["id"], [])
+        i["models_at"] = st.get("models_at", {}).get(i["id"])
+    pipes = {c: st.get("pipelines", {}).get(c, d["pipelines"].get(c, [])) for c in CAPABILITIES}
+    return {"integrations": integ, "pipelines": pipes, "local": d["local"], "disabled": set(st.get("disabled", []))}
+
+
+def _build():
+    """The flat, ordered provider list run() walks: pipeline slots first, then the local open-source engines."""
+    out = []
+    for cap in CAPABILITIES:
+        for n, slot in enumerate(CONFIG["pipelines"][cap][:3]):
+            i = CONFIG["integrations"].get(slot.get("integration"))
+            if not i or not slot.get("model"):
+                continue
+            pid = f"{cap}-{SLOTS[n]}"
+            p = {"id": pid, "capability": cap, "kind": KIND[cap], "slot": SLOTS[n], "role": SLOTS[n], "order": n + 1,
+                 "integration": i["id"], "label": f"{i['name']} · {slot['model']}", "base_url": i["base_url"],
+                 "model": slot["model"], "key_env": i.get("key_env", ""), "enabled": pid not in CONFIG["disabled"],
+                 "open_source": bool(i.get("self_hosted"))}
+            if cap == "tts":
+                p["voice"] = slot.get("voice") or "alloy"
+            out.append(p)
+        for n, l in enumerate([l for l in CONFIG["local"] if l["capability"] == cap]):
+            p = {**l, "slot": "open-source fallback", "role": "fallback", "order": 10 + n, "enabled": l["id"] not in CONFIG["disabled"]}
+            if l.get("integration"):
+                i = CONFIG["integrations"][l["integration"]]
+                p.update(base_url=i["base_url"], key_env=i.get("key_env", ""))
+            out.append(p)
+    return out
 
 
 CONFIG = _load()
+PROVIDERS = _build()
+
+
+def _save(**changes):
+    st = _read_state()
+    st.update(changes)
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    tmp = STATE + ".tmp"
+    json.dump(st, open(tmp, "w", encoding="utf-8"), indent=1)
+    os.replace(tmp, STATE)
+
+
+def _reload():
+    global CONFIG, PROVIDERS
+    CONFIG = _load()
+    PROVIDERS = _build()
 
 
 def providers(capability=None):
-    ps = [p for p in CONFIG["providers"] if capability in (None, p["capability"])]
-    return sorted(ps, key=lambda p: (p["capability"], p.get("order", 99)))
+    ps = [p for p in PROVIDERS if capability in (None, p["capability"])]
+    return sorted(ps, key=lambda p: (CAPABILITIES.index(p["capability"]), p.get("order", 99)))
 
 
 def get(pid):
-    return next((p for p in CONFIG["providers"] if p["id"] == pid), None)
+    return next((p for p in PROVIDERS if p["id"] == pid), None)
 
 
-def update(changes):
-    """changes: {provider_id: {field: value}}. Only EDITABLE fields change; returns the new list."""
-    with _lock:
-        for pid, fields in changes.items():
-            p = get(pid)
-            if not p:
-                raise KeyError(pid)
-            for k, v in fields.items():
-                if k not in EDITABLE:
-                    raise ValueError(f"{k} cannot be changed")
-                p[k] = v
-        _save()
-    return providers()
+# ------------------------------------------------------------------ integrations
+def integrations():
+    out = []
+    for i in CONFIG["integrations"].values():
+        env = i.get("key_env", "")
+        connected = (not env) or bool(os.environ.get(env))
+        used = [f"{SLOTS[n]} {c}" for c in CAPABILITIES for n, s in enumerate(CONFIG["pipelines"][c][:3]) if s.get("integration") == i["id"]]
+        used += [f"open-source fallback {l['capability']}" for l in CONFIG["local"] if l.get("integration") == i["id"]]
+        out.append({k: v for k, v in i.items() if k != "models"} | {
+            "connected": connected, "key_set": bool(env and os.environ.get(env)),
+            "key_source": _key_source(env), "models_count": len(i.get("models", [])), "used_in": used})
+    return sorted(out, key=lambda x: (not x["used_in"], not x["connected"], x["custom"], x["name"].lower()))
 
 
-def _save():
-    over = {p["id"]: {k: p[k] for k in EDITABLE if k in p} for p in CONFIG["providers"]}
-    over["__custom__"] = [p for p in CONFIG["providers"] if p.get("custom")]
-    os.makedirs(os.path.dirname(STATE), exist_ok=True)
-    json.dump(over, open(STATE, "w", encoding="utf-8"), indent=1)
+def _key_source(env):
+    if not env:
+        return "no key needed"
+    if env in _read_secrets():
+        return "console"
+    return "environment" if os.environ.get(env) else None
 
 
-def add_provider(spec):
-    """A new OpenAI-compatible provider from the console: another model host, vision model or voice."""
-    cap = spec.get("capability")
-    if cap not in CUSTOM_KINDS:
-        raise ValueError("capability must be one of " + ", ".join(CUSTOM_KINDS))
-    label, base, model = (str(spec.get(k, "")).strip() for k in ("label", "base_url", "model"))
+def add_integration(spec):
+    name = str(spec.get("name", "")).strip()
+    base = str(spec.get("base_url", "")).strip().rstrip("/")
     key_env = str(spec.get("key_env", "")).strip().upper()
-    if not label or not model:
-        raise ValueError("label and model are required")
+    caps = [c for c in spec.get("capabilities", []) if c in CAPABILITIES] or ["llm"]
+    if not name:
+        raise ValueError("name is required")
     if not re.match(r"^https?://[^\s/]+", base):
-        raise ValueError("base_url must start with http:// or https://")
+        raise ValueError("base URL must start with http:// or https://")
     if key_env and (not NAME_OK.match(key_env) or key_env in LOCKED):
-        raise ValueError("key name must be capitals, digits and _ (for example MISTRAL_API_KEY)")
+        raise ValueError("key name must be capitals, digits and _ (for example ACME_API_KEY)")
     with _lock:
-        slug = re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")[:30] or "provider"
-        pid, n = f"custom-{cap}-{slug}", 2
-        while get(pid):
-            pid, n = f"custom-{cap}-{slug}-{n}", n + 1
-        order = max([q.get("order", 0) for q in providers(cap)] or [0]) + 1
-        p = {"id": pid, "capability": cap, "kind": CUSTOM_KINDS[cap], "label": label, "base_url": base.rstrip("/"),
-             "model": model, "key_env": key_env, "enabled": True, "role": "fallback", "order": order,
-             "open_source": bool(spec.get("open_source")), "custom": True}
+        slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:24] or "custom"
+        iid, n = f"custom-{slug}", 2
+        while iid in CONFIG["integrations"]:
+            iid, n = f"custom-{slug}-{n}", n + 1
+        st = _read_state()
+        custom = st.get("custom_integrations", []) + [{"id": iid, "name": name, "base_url": base, "key_env": key_env,
+                                                         "capabilities": caps, "blurb": "Added in the console.", "suggested": {}}]
+        _save(custom_integrations=custom)
+        _reload()
+    return iid
+
+
+def remove_integration(iid):
+    with _lock:
+        i = CONFIG["integrations"].get(iid)
+        if not i or not i.get("custom"):
+            raise ValueError("only integrations added in the console can be removed")
+        st = _read_state()
+        pipes = {c: [s for s in CONFIG["pipelines"][c] if s.get("integration") != iid] for c in CAPABILITIES}
+        _save(custom_integrations=[c for c in st.get("custom_integrations", []) if c["id"] != iid], pipelines=pipes)
+        _reload()
+
+
+def fetch_models(iid):
+    """Asks the service which models it offers (GET {base}/models) and keeps the list for the pipeline editor."""
+    i = CONFIG["integrations"].get(iid)
+    if not i:
+        raise ValueError("no such integration")
+    env = i.get("key_env", "")
+    key = os.environ.get(env, "") if env else ""
+    if env and not key:
+        raise ValueError(f"set {env} first")
+    headers = {"Accept": "application/json", "User-Agent": "lanesure-console"}
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    if "anthropic.com" in i["base_url"]:
+        headers.update({"x-api-key": key, "anthropic-version": "2023-06-01"})
+    try:
+        with urllib.request.urlopen(urllib.request.Request(i["base_url"] + "/models", headers=headers), timeout=20) as r:
+            data = json.load(r)
+    except Exception as e:
+        raise ValueError(f"could not list models: {type(e).__name__}: {str(e)[:120]}")
+    rows = data.get("data", data.get("models", [])) if isinstance(data, dict) else data
+    ids = sorted({re.sub(r"^models/", "", (m.get("id") or m.get("name") or "") if isinstance(m, dict) else str(m)) for m in rows} - {""})[:2000]
+    with _lock:
+        st = _read_state()
+        _save(models={**st.get("models", {}), iid: ids}, models_at={**st.get("models_at", {}), iid: int(time.time())})
+        _reload()
+    return ids
+
+
+def models_of(iid):
+    i = CONFIG["integrations"].get(iid)
+    return i.get("models", []) if i else []
+
+
+# ------------------------------------------------------------------ pipelines
+def pipelines():
+    out = {}
+    for cap in CAPABILITIES:
+        ps = providers(cap)
+        out[cap] = {"slots": [status(p) for p in ps if p["slot"] in SLOTS],
+                    "fallback": [status(p) for p in ps if p["slot"] not in SLOTS],
+                    "config": CONFIG["pipelines"][cap]}
+    return out
+
+
+def set_pipeline(cap, slots):
+    if cap not in CAPABILITIES:
+        raise ValueError("unknown capability")
+    clean = []
+    for s in (slots or [])[:3]:
+        iid, model = str(s.get("integration", "")).strip(), str(s.get("model", "")).strip()
+        if not iid and not model:
+            continue
+        i = CONFIG["integrations"].get(iid)
+        if not i:
+            raise ValueError(f"unknown integration {iid}")
+        if cap not in i.get("capabilities", []):
+            raise ValueError(f"{i['name']} does not offer {cap}")
+        if not model or len(model) > 200:
+            raise ValueError("choose a model for every slot")
+        row = {"integration": iid, "model": model}
         if cap == "tts":
-            p["voice"] = str(spec.get("voice", "")).strip() or "alloy"
-        CONFIG["providers"].append(p)
-        _save()
-    return p
-
-
-def remove_provider(pid):
+            row["voice"] = str(s.get("voice", "")).strip()[:40] or "alloy"
+        clean.append(row)
     with _lock:
-        p = get(pid)
-        if not p or not p.get("custom"):
-            raise ValueError("only providers added from the console can be removed")
-        CONFIG["providers"].remove(p)
-        _health.pop(pid, None)
-        _save()
+        _save(pipelines={**_read_state().get("pipelines", {}), cap: clean})
+        _reload()
+        for n in range(3):
+            _health.pop(f"{cap}-{SLOTS[n]}", None)
+    return pipelines()
+
+
+def set_enabled(pid, on):
+    with _lock:
+        st = _read_state()
+        dis = set(st.get("disabled", []))
+        (dis.discard if on else dis.add)(pid)
+        _save(disabled=sorted(dis))
+        _reload()
 
 
 def reset():
-    global CONFIG
     with _lock:
         if os.path.exists(STATE):
             os.remove(STATE)
-        CONFIG = _load()
+        _reload()
+        _health.clear()
     return providers()
 
 
@@ -177,12 +311,12 @@ for _n, _v in _read_secrets().items():          # console keys win over the host
 def secrets_status():
     """Names only: set or not, where from, and which providers use it. Never a value or part of one."""
     stored = _read_secrets()
-    names = {p["key_env"] for p in CONFIG["providers"] if p.get("key_env")} | set(EXTRA_SECRETS) | set(stored)
+    names = {i["key_env"] for i in CONFIG["integrations"].values() if i.get("key_env")} | set(EXTRA_SECRETS) | set(stored)
     out = []
     for n in sorted(names - LOCKED):
         out.append({"name": n, "set": bool(os.environ.get(n)),
                     "source": "console" if n in stored else ("environment" if os.environ.get(n) else None),
-                    "used_by": [p["label"] for p in CONFIG["providers"] if p.get("key_env") == n],
+                    "used_by": [i["name"] for i in CONFIG["integrations"].values() if i.get("key_env") == n],
                     "note": EXTRA_SECRETS.get(n, "")})
     return out
 
@@ -198,7 +332,7 @@ def set_secret(name, value):
         d[name] = value
         _write_secrets(d)
         _apply(name, value)
-        for p in CONFIG["providers"]:            # a new key deserves a fresh try: close its providers' circuits
+        for p in PROVIDERS:                      # a new key deserves a fresh try: close its providers' circuits
             if p.get("key_env") == name:
                 _health.pop(p["id"], None)
 
@@ -228,6 +362,22 @@ def _key(p):
     return v
 
 
+_reach = {}   # base_url -> (checked_at, ok)
+
+
+def _reachable(base):
+    """A self-hosted model server is ready only if it answers; checked at most every 30 seconds."""
+    at, ok = _reach.get(base, (0, False))
+    if time.time() - at > 30:
+        try:
+            urllib.request.urlopen(base + "/models", timeout=1.5).read(1)
+            ok = True
+        except Exception:
+            ok = False
+        _reach[base] = (time.time(), ok)
+    return ok
+
+
 def status(p):
     h = _health.get(p["id"], {})
     ready, why = True, ""
@@ -235,6 +385,9 @@ def status(p):
         _key(p)
     except NotAvailable as e:
         ready, why = False, str(e)
+    i = CONFIG["integrations"].get(p.get("integration") or "")
+    if ready and i and i.get("self_hosted") and not _reachable(p["base_url"]):
+        ready, why = False, f"model server not reachable at {p['base_url']}"
     if ready and p.get("needs"):
         try:
             __import__(p["needs"])
@@ -247,11 +400,18 @@ def status(p):
 
 def run(capability, payload, only=None):
     """Try the capability's enabled providers in order. Returns (result, provider_id) or (None, None)."""
+    if capability == "llm" and MODELS_OFF.get():
+        tr.event("provider", capability=capability, provider="-", outcome="skipped: models switched off for this run")
+        return None, None
     chain = [get(only)] if only else [p for p in providers(capability) if p.get("enabled", True)]
     for p in chain:
         h = _health.setdefault(p["id"], {"calls": 0, "failures": 0, "streak": 0})
         if not only and h.get("open_until", 0) > time.time():
             tr.event("provider", capability=capability, provider=p["id"], outcome="skipped: circuit open")
+            continue
+        i = CONFIG["integrations"].get(p.get("integration") or "")
+        if i and i.get("self_hosted") and not _reachable(p["base_url"]):
+            tr.event("provider", capability=capability, provider=p["id"], outcome="not available: model server not reachable")
             continue
         t = time.time()
         try:
@@ -285,7 +445,7 @@ def _openai(p, timeout=40):
 
 def llm_openai(p, payload):
     out = _openai(p).chat.completions.create(
-        model=p["model"], temperature=0, max_tokens=payload.get("max_tokens", 900),
+        model=p["model"], temperature=0, max_tokens=min(payload.get("max_tokens", 900), p.get("max_tokens", 4000)),
         messages=[{"role": "system", "content": payload["system"]}, {"role": "user", "content": payload["user"]}])
     return out.choices[0].message.content or ""
 
@@ -384,20 +544,3 @@ def browser(p, payload):
 ADAPTERS = {"openai_chat": llm_openai, "openai_vision": ocr_vision, "rapidocr": ocr_rapid,
             "tesseract": ocr_tesseract, "openai_stt": stt_openai, "faster_whisper": stt_faster_whisper,
             "openai_tts": tts_openai, "kokoro": tts_kokoro, "browser": browser}
-
-
-def from_llm_chain_env():
-    """Backward compatible: LLM_CHAIN=base|model|KEY,... replaces the llm chain when it is set."""
-    spec = os.environ.get("LLM_CHAIN", "")
-    links = [m.split("|") for m in spec.split(",") if m.count("|") == 2]
-    if not links:
-        return
-    keep = [p for p in CONFIG["providers"] if p["capability"] != "llm"]
-    llms = [{"id": f"llm-env-{i}", "capability": "llm", "kind": "openai_chat", "label": f"{m} (LLM_CHAIN)",
-             "base_url": b, "model": m, "key_env": k if k != "NONE" else "", "enabled": True,
-             "role": "primary" if i == 0 else "fallback", "order": i + 1, "open_source": True}
-            for i, (b, m, k) in enumerate(links)]
-    CONFIG["providers"] = keep + llms
-
-
-from_llm_chain_env()

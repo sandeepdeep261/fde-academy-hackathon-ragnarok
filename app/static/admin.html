@@ -1,137 +1,263 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>LaneSure AI console</title>
+<title>LaneSure · Claims AI console</title>
 <style>
-:root{--bg:#0f1620;--panel:#17212e;--line:#263446;--tx:#e6edf5;--mut:#8da2b8;--ok:#3ecf8e;--bad:#ff6b6b;--warn:#f5b942;--acc:#5aa9ff}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,Segoe UI,sans-serif}
-header{display:flex;align-items:center;gap:18px;padding:12px 22px;border-bottom:1px solid var(--line);background:#121b27;position:sticky;top:0;z-index:5}
-header h1{font-size:16px;margin:0;font-weight:650}header small{color:var(--mut)}
-nav{display:flex;gap:4px;margin-left:12px}nav button{background:none;border:0;color:var(--mut);padding:8px 14px;border-radius:8px;cursor:pointer;font:inherit}
-nav button.on{background:var(--panel);color:var(--tx)}a.ask{margin-left:auto;color:var(--acc);text-decoration:none}
-main{padding:20px 22px;max-width:1280px;margin:auto}section{display:none}section.on{display:block}
-h2{font-size:15px;margin:0 0 4px}p.sub{color:var(--mut);margin:0 0 14px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:16px}
-table{width:100%;border-collapse:collapse}th{text-align:left;color:var(--mut);font-weight:500;font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line)}
-td{padding:7px 8px;border-bottom:1px solid #1d2a3a;vertical-align:top}tr.click{cursor:pointer}tr.click:hover td{background:#1b2838}
-.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;border:1px solid var(--line);color:var(--mut)}
-.pill.ok{color:var(--ok);border-color:#2a6b4e}.pill.bad{color:var(--bad);border-color:#7a3a3a}.pill.warn{color:var(--warn);border-color:#7a6430}.pill.pri{color:var(--acc);border-color:#2f5d94}
-button.b,input,select,textarea{background:#0f1824;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit}
-button.b{cursor:pointer}button.b:hover{border-color:var(--acc)}button.b:disabled{opacity:.4;cursor:not-allowed}
-input.w{width:100%}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
-pre,.txt{white-space:pre-wrap;background:#0f1824;border:1px solid var(--line);border-radius:8px;padding:10px;max-height:340px;overflow:auto;font:12.5px/1.5 ui-monospace,Consolas,monospace;margin:6px 0}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:900px){.grid{grid-template-columns:1fr}}
-.cap{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:18px 0 8px}
-.ev{border-left:3px solid var(--line);padding:4px 10px;margin:4px 0}.ev.provider{border-color:var(--acc)}.ev.route{border-color:var(--warn)}.ev.answer{border-color:var(--ok)}.ev.not_found{border-color:var(--bad)}
-.mut{color:var(--mut)}.mono{font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
-#toast{position:fixed;bottom:18px;right:18px;background:#1d2a3a;border:1px solid var(--line);padding:10px 14px;border-radius:10px;display:none}
+:root{--bg:#f5f7fb;--panel:#fff;--line:#e3e8f0;--line2:#eef2f7;--tx:#14213d;--mut:#66758c;--acc:#2f5bea;--acc2:#e9efff;
+ --ok:#0f9d6b;--okb:#e5f6ef;--warn:#b7791f;--warnb:#fdf4e3;--bad:#d64545;--badb:#fdecec;--os:#7c3aed;--osb:#f2ebff;--sh:0 1px 2px rgba(20,33,61,.05),0 4px 14px rgba(20,33,61,.05)}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:var(--acc)}
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}.app>div{min-width:0}
+aside{background:#fff;border-right:1px solid var(--line);padding:18px 14px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px}
+.brand{display:flex;gap:10px;align-items:center;padding:4px 8px 16px}.logo{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#2f5bea,#7c3aed);color:#fff;display:grid;place-items:center;font-weight:700}
+.brand b{display:block;font-size:15px}.brand small{color:var(--mut);font-size:12px}
+aside button{all:unset;cursor:pointer;display:flex;gap:10px;align-items:center;padding:9px 10px;border-radius:9px;color:#3b4a63;font-weight:500}
+aside button:hover{background:var(--bg)}aside button.on{background:var(--acc2);color:var(--acc)}
+aside .ico{width:18px;text-align:center}aside .foot{margin-top:auto;font-size:12px;color:var(--mut);padding:8px}
+.top{display:flex;align-items:center;gap:14px;padding:14px 28px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:4}
+.top h1{font-size:18px;margin:0;font-weight:650}.top .sp{flex:1}
+.tok{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:4px 6px 4px 10px;background:var(--bg)}
+.tok input{border:0;background:transparent;outline:none;width:190px}
+main{padding:24px 28px 60px;max-width:1360px}section{display:none}section.on{display:block}
+.lead{color:var(--mut);margin:-4px 0 18px;max-width:900px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:18px;box-shadow:var(--sh)}
+.card h2{font-size:15.5px;margin:0 0 4px}.card .sub{color:var(--mut);margin:0 0 14px;font-size:13.5px}
+.grid{display:grid;gap:16px}.g2{grid-template-columns:repeat(2,1fr)}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}
+@media(max-width:1100px){.g3,.g4{grid-template-columns:repeat(2,1fr)}}@media(max-width:760px){.app{grid-template-columns:1fr}aside{display:none}.g2,.g3,.g4{grid-template-columns:1fr}}
+.kpi{padding:16px 18px}.kpi .n{font-size:28px;font-weight:700;letter-spacing:-.02em}.kpi .l{color:var(--mut);font-size:12.5px}
+.pill{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:500;background:var(--line2);color:#46556d;white-space:nowrap}
+.pill.ok{background:var(--okb);color:var(--ok)}.pill.warn{background:var(--warnb);color:var(--warn)}.pill.bad{background:var(--badb);color:var(--bad)}
+.pill.acc{background:var(--acc2);color:var(--acc)}.pill.os{background:var(--osb);color:var(--os)}
+.dot{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}
+.btn{cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--tx);border-radius:9px;padding:7px 13px;font:inherit;font-weight:500}
+.btn:hover{border-color:#c5cfdf;background:#fafbfe}.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}.btn.pri:hover{background:#2549c9}
+.btn.sm{padding:4px 10px;font-size:12.5px}.btn.ghost{border-color:transparent;background:transparent;color:var(--mut)}.btn:disabled{opacity:.45;cursor:not-allowed}
+input,select,textarea{border:1px solid var(--line);background:#fff;color:var(--tx);border-radius:9px;padding:7px 10px;font:inherit;outline:none}
+input:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc2)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.between{justify-content:space-between}.mt{margin-top:12px}
+table{width:100%;border-collapse:collapse}th{text-align:left;color:var(--mut);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:9px 10px;border-bottom:1px solid var(--line2);vertical-align:top}tr.click{cursor:pointer}tr.click:hover td{background:#f8faff}tr.sel td{background:var(--acc2)}
+.mut{color:var(--mut)}.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12.5px}.small{font-size:12.5px}
+pre,.txt{white-space:pre-wrap;background:#f8fafd;border:1px solid var(--line);border-radius:10px;padding:12px;max-height:380px;overflow:auto;font:12.5px/1.55 ui-monospace,Consolas,monospace;margin:6px 0}
+.flow{display:flex;gap:0;align-items:stretch;overflow-x:auto;padding:4px 2px 8px}
+.step{min-width:230px;flex:1;border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff;position:relative}
+.step.os{background:#fbf8ff;border-color:#e4d6fb}.step.builtin{background:#f6fbf8;border-color:#cfeadc}
+.arrow{display:grid;place-items:center;color:#a7b3c6;font-size:18px;padding:0 6px}
+.step .slot{font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--mut);margin-bottom:6px;display:flex;justify-content:space-between;gap:6px;align-items:center}.step .slot>span:first-child{text-transform:uppercase}
+.step select,.step input{width:100%;margin:3px 0}.step input[type=checkbox]{width:auto;margin:0}.step .meta{font-size:12px;color:var(--mut);margin-top:6px}
+.icard{display:flex;flex-direction:column;gap:8px}.icard .hd{display:flex;gap:10px;align-items:center}
+.av{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;font-weight:700;color:#fff;flex:none}
+.icard .caps{display:flex;gap:5px;flex-wrap:wrap}.icard .keyrow{display:flex;gap:6px}.icard .keyrow input{flex:1;min-width:0}
+.drop{border:2px dashed #c9d3e4;border-radius:14px;padding:22px;text-align:center;color:var(--mut);background:#fbfcfe;cursor:pointer}
+.drop.hover{border-color:var(--acc);background:var(--acc2);color:var(--acc)}
+.ev{border-left:3px solid var(--line);padding:4px 10px;margin:4px 0;background:#fafbfd;border-radius:0 8px 8px 0}.ev.provider{border-color:var(--acc)}.ev.route{border-color:var(--warn)}.ev.answer{border-color:var(--ok)}
+.score{font-size:40px;font-weight:750;letter-spacing:-.03em}.bar{height:8px;border-radius:99px;background:var(--line2);overflow:hidden}.bar>i{display:block;height:100%;background:var(--acc)}
+.yes{color:var(--ok);font-weight:700}.no{color:var(--bad);font-weight:700}
+.pipe{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.pipe .p{border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:#fff;font-weight:500}.pipe .a{color:#a7b3c6}
+#toast{position:fixed;bottom:22px;right:22px;background:#14213d;color:#fff;padding:11px 16px;border-radius:10px;display:none;box-shadow:var(--sh);z-index:9}
+.empty{color:var(--mut);padding:18px;text-align:center}
 </style></head><body>
-<header><h1>LaneSure AI console</h1><small id="env"></small>
-<nav id="nav"></nav><a class="ask" href="/">Open the assistant &rarr;</a></header>
+<div class="app">
+<aside>
+ <div class="brand"><div class="logo">L</div><div><b>LaneSure</b><small>Claims AI console</small></div></div>
+ <div id="nav"></div>
+ <div class="foot"><a href="/">Open the assistant &rarr;</a><br><a href="/docs">API (/docs)</a><br><span id="env"></span></div>
+</aside>
+<div>
+<div class="top"><h1 id="title">Overview</h1><div class="sp"></div>
+ <span id="wpill" class="pill"></span>
+ <div class="tok"><span class="mut small">Admin token</span><input id="tok" type="password" autocomplete="off" placeholder="to change settings"><button class="btn sm" onclick="saveTok()">Use</button></div>
+</div>
 <main>
-<section id="providers"><div class="card"><h2>AI providers</h2>
-<p class="sub">Every capability is an ordered chain. The first enabled, healthy provider answers; if it fails, the next one takes over, and a provider that keeps failing is skipped for 60 seconds. Keys are set in the API keys panel below (or as environment variables on the host) and are never shown here.</p>
-<div class="row"><span id="writable" class="pill"></span><span class="mut">Settings are saved on the server.</span>
-<input id="tok" type="password" placeholder="Admin token (to change providers or keys)" style="width:260px"><button class="b" onclick="resetProv()">Reset to defaults</button></div></div>
-<div class="card"><h2>API keys</h2><p class="sub">Keys are write-only: paste one and save, and it is used at once. The console never shows a key again, only whether it is set and where it came from. Saving needs the admin token above.</p>
-<table><thead><tr><th>Key</th><th>Status</th><th>Used by</th><th>New value</th><th></th></tr></thead><tbody id="keyrows"></tbody></table>
-<div class="row" style="margin-top:8px"><input id="newkname" placeholder="Another key name, e.g. MISTRAL_API_KEY" style="width:300px"><input id="newkval" type="password" placeholder="Value" autocomplete="off" style="width:260px"><button class="b" onclick="saveKey($('newkname').value,'newkval')">Save key</button></div></div>
-<div id="provlist"></div>
-<div class="card"><h2>Add a provider</h2><p class="sub">Any OpenAI-compatible endpoint: another model host (Mistral, Together, DeepSeek, a self-hosted vLLM), a vision model for OCR, a speech model. It joins its chain as the last fallback; reorder it above.</p>
-<div class="row"><select id="np_cap"><option value="llm">Language model</option><option value="ocr">OCR / vision</option><option value="stt">Speech to text</option><option value="tts">Text to speech</option></select>
-<input id="np_label" placeholder="Label, e.g. Mistral Small" style="width:180px"><input id="np_base" placeholder="Base URL, e.g. https://api.mistral.ai/v1" style="width:260px">
-<input id="np_model" placeholder="Model, e.g. mistral-small-latest" style="width:200px"><input id="np_key" placeholder="Key name, e.g. MISTRAL_API_KEY" style="width:200px"><input id="np_voice" placeholder="Voice (speech only)" style="width:130px">
-<label><input type="checkbox" id="np_os"> open source</label><button class="b" onclick="addProv()">Add</button></div></div></section>
 
-<section id="traces"><div class="card"><h2>Request traces</h2><p class="sub">What the assistant did for each question: the route it took, every provider it tried, and the answer. Click a row.</p>
-<div class="row"><button class="b" onclick="loadTraces()">Refresh</button></div>
-<div class="grid"><div><table><thead><tr><th>#</th><th>Question</th><th>Role</th><th>Result</th><th>ms</th></tr></thead><tbody id="trrows"></tbody></table></div>
-<div id="trdetail" class="mut">Select a trace.</div></div></div></section>
+<section id="overview">
+ <p class="lead">One console to run LaneSure's claims assistant: which AI services it may use, in what order, what it has read, how it answered each question, and how well it scores, with and without AI.</p>
+ <div class="grid g4" id="kpis"></div>
+ <div class="card"><h2>How a question is answered</h2><p class="sub">Every answer goes through the same steps. Amounts, dates and approvals are computed in code from rules read out of the documents; the language model only reads and phrases, and the assistant still answers when every model is down.</p>
+  <div class="pipe"><span class="p">Question + role</span><span class="a">&rarr;</span><span class="p">Safety &amp; access check</span><span class="a">&rarr;</span><span class="p">Router</span><span class="a">&rarr;</span><span class="p">Rules engine (claims DB, schedules, circulars)</span><span class="a">or</span><span class="p">Hybrid retrieval &rarr; AI pipeline</span><span class="a">&rarr;</span><span class="p">Masking by role</span><span class="a">&rarr;</span><span class="p">Answer + sources</span></div></div>
+ <div class="grid g2"><div class="card"><h2>AI pipelines at a glance</h2><p class="sub">Which provider answers each job right now. Details and editing in AI pipelines.</p><div id="ovpipes"></div></div>
+ <div class="card"><h2>Scorecard</h2><p class="sub">The hackathon's scenario scorer, run through the same code as the live API.</p><div id="ovscore"></div></div></div>
+</section>
 
-<section id="data"><div class="card"><h2>Data room</h2><p class="sub">Every file, how it was read (text, OCR engine, transcription), what it was classified as, and the status that decides whether it may ever answer a question.</p>
-<div class="row"><input id="dfilter" placeholder="Filter by name, type or status" style="width:320px" oninput="drawDocs()"><span id="dcount" class="mut"></span></div>
-<div class="grid"><div><table><thead><tr><th>File</th><th>Type</th><th>Status</th><th>Read by</th><th>Chunks</th></tr></thead><tbody id="docrows"></tbody></table></div>
-<div id="docdetail" class="mut">Select a document to see its chunks and metadata.</div></div></div></section>
+<section id="integrations">
+ <p class="lead">The AI services the assistant may call. Connect a service by saving its key (keys are write-only: never shown again, only whether they are set), fetch its model list, then use it in <a href="#pipelines" onclick="show('pipelines')">AI pipelines</a>. Every service is OpenAI-compatible, so any other host can be added as a custom integration.</p>
+ <div class="grid g3" id="icards"></div>
+ <div class="card"><h2>Add a custom integration</h2><p class="sub">Any OpenAI-compatible API: a private model gateway, a self-hosted vLLM or TGI server, another cloud. Its key name is yours to choose.</p>
+  <div class="row"><input id="ci_name" placeholder="Name, e.g. Company gateway" style="width:200px"><input id="ci_base" placeholder="Base URL, e.g. https://llm.example.com/v1" style="width:300px"><input id="ci_key" placeholder="Key name, e.g. GATEWAY_API_KEY" style="width:220px">
+  <label class="small"><input type="checkbox" class="ci_cap" value="llm" checked> chat</label><label class="small"><input type="checkbox" class="ci_cap" value="ocr"> vision / OCR</label><label class="small"><input type="checkbox" class="ci_cap" value="stt"> speech to text</label><label class="small"><input type="checkbox" class="ci_cap" value="tts"> text to speech</label>
+  <button class="btn pri" onclick="addInteg()">Add integration</button></div></div>
+</section>
 
-<section id="lab"><div class="card"><h2>Retrieval lab</h2><p class="sub">The same question through each retrieval stage. Compare which clause each stage puts first.</p>
-<div class="row"><input id="lq" class="w" style="flex:1;min-width:300px" value="What can I give LaneSure instead of my lost RC book?">
-<select id="lrole"><option>claims_executive</option><option>customer</option><option>claims_manager</option></select><button class="b" onclick="runLab()">Search</button></div>
-<div id="labout" class="grid" style="grid-template-columns:repeat(3,1fr)"></div></div></section>
+<section id="pipelines">
+ <p class="lead">For each job, choose up to three AI services in order: primary, secondary, tertiary. If one fails or has no key, the next takes over; a service that keeps failing is skipped for 60 seconds. After them come the <span class="pill os">open source</span> engines that run on our own server, so the assistant keeps reading, listening and speaking with no cloud at all.</p>
+ <div id="pipes"></div>
+ <div class="row"><button class="btn" onclick="resetAll()">Reset pipelines to defaults</button><span class="mut small">Keys are kept.</span></div>
+</section>
 
-<section id="eval"><div class="card"><h2>Evaluation</h2><p class="sub">Retrieval is measured apart from answers: is the deciding clause in the top 1 and top 5, by kind of source, and what each stage added. Run <span class="mono">python eval/retrieval_stages.py</span> to refresh.</p>
-<pre id="evret">Loading...</pre></div><div class="card"><h2>Scenario scorecard</h2><p class="sub">The kit's scorer (<span class="mono">tools/score.py</span>) asks the 53 scenario questions through the same code as <span class="mono">/ask</span>. A run uses model quota, so it can run once every 5 minutes.</p><button class="b" id="runscore" onclick="runScore()">Run the kit scorer now</button> <span id="scorestat" class="mut"></span><pre id="evscore">Loading...</pre></div></section>
-</main><div id="toast"></div>
+<section id="data">
+ <p class="lead">Everything the assistant knows. Each file is read by the right reader (text, OCR, transcription, spreadsheets with hidden sheets), classified (type, version, dates, status, region) and cut into clause-level chunks. Status decides whether a file may ever answer: drafts, withdrawn circulars and other insurers' papers never do.</p>
+ <div class="grid g4" id="dstats"></div>
+ <div class="card"><div class="row between"><div><h2>Add documents</h2><p class="sub" style="margin:0">PDF, Word, Excel, CSV, Markdown, images and audio. A new file is read, classified and searchable in about a minute, with no redeploy.</p></div><span id="rxstat" class="mut small"></span></div>
+  <div id="drop" class="drop mt" onclick="$('upf').click()"><b>Drop files here</b> or click to choose<div class="small">25 MB per file. Needs the admin token.</div></div><input id="upf" type="file" multiple style="display:none" onchange="upload(this.files)"></div>
+ <div class="grid g2"><div class="card"><div class="row between"><h2>Documents</h2><input id="dfilter" placeholder="Filter by name, type, status or reader" style="width:280px" oninput="drawDocs()"></div>
+  <div class="mut small mt" id="dcount"></div><table class="mt"><thead><tr><th>File</th><th>Type</th><th>Status</th><th>Read by</th><th>Chunks</th></tr></thead><tbody id="docrows"></tbody></table></div>
+ <div class="card" id="docdetail"><div class="empty">Select a document to see how it was read and its chunks.</div></div></div>
+</section>
+
+<section id="lab">
+ <p class="lead">The same question through each retrieval stage, so you can see what each stage adds. The deciding clause should be first.</p>
+ <div class="card"><div class="row"><input id="lq" style="flex:1;min-width:300px" value="What can I give LaneSure instead of my lost RC book?"><select id="lrole"><option>claims_executive</option><option>customer</option><option>claims_manager</option></select><button class="btn pri" onclick="runLab()">Search</button></div></div>
+ <div id="labout" class="grid g3"></div>
+</section>
+
+<section id="traces">
+ <p class="lead">What the assistant did for each question: the route it took, every AI service it tried (and which fell over), the answer and its sources. Personal data is masked unless the admin token is set.</p>
+ <div class="grid g2"><div class="card"><div class="row between"><h2>Recent questions</h2><button class="btn sm" onclick="loadTraces()">Refresh</button></div><table class="mt"><thead><tr><th>#</th><th>Question</th><th>Role</th><th>Result</th><th>ms</th></tr></thead><tbody id="trrows"></tbody></table></div>
+ <div class="card" id="trdetail"><div class="empty">Select a question.</div></div></div>
+</section>
+
+<section id="eval">
+ <p class="lead">The kit's scorer asks every scenario question through the same code as <span class="mono">/ask</span> and checks the answer, the value and the sources. Run it with the AI pipeline on and with it off, and compare: the gap is what the models add; everything else the rules engine and retrieval earn on their own.</p>
+ <div class="grid g2" id="scorecards"></div>
+ <div class="card"><h2>Scenario by scenario</h2><p class="sub">Where AI makes the difference, and where it does not.</p><table><thead><tr><th>Scenario</th><th>Level</th><th>Points</th><th>With AI</th><th>Without AI</th><th>Why (latest run)</th></tr></thead><tbody id="cmprows"></tbody></table></div>
+ <div class="card"><h2>Retrieval, measured by stage</h2><p class="sub">Is the deciding clause in the top 1 and top 5, by kind of source and by stage. Refresh with <span class="mono">python eval/retrieval_stages.py</span>.</p><pre id="evret">Loading...</pre></div>
+</section>
+
+<section id="settings">
+ <p class="lead">Other secrets and the console itself.</p>
+ <div class="card"><h2>Other secrets</h2><p class="sub">Write-only, like integration keys.</p><table><thead><tr><th>Name</th><th>Status</th><th>Set a new value</th><th></th></tr></thead><tbody id="keyrows"></tbody></table>
+  <div class="row mt"><input id="newkname" placeholder="Name, e.g. ANOTHER_SECRET" style="width:240px"><input id="newkval" type="password" autocomplete="off" placeholder="Value" style="width:240px"><button class="btn" onclick="saveKey($('newkname').value,'newkval')">Save</button></div></div>
+ <div class="card"><h2>Admin access</h2><p class="sub">Viewing is open; changing anything needs the admin token, which is set on the host (<span class="mono">ADMIN_TOKEN</span>) and never from here. Without it the console is read-only, so the URL can be shared safely.</p></div>
+</section>
+
+</main></div></div><div id="toast"></div>
 <script>
-const $=id=>document.getElementById(id),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const TABS=[["providers","Providers"],["traces","Traces"],["data","Data room"],["lab","Retrieval lab"],["eval","Evaluation"]];
-$("nav").innerHTML=TABS.map(([k,l])=>`<button data-k="${k}" onclick="show('${k}')">${l}</button>`).join("");
-function show(k){document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id===k));document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.k===k));location.hash=k;
- ({providers:loadProv,traces:loadTraces,data:loadDocs,eval:loadEval})[k]?.()}
-function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(t._t);t._t=setTimeout(()=>t.style.display="none",3500)}
-const J=async(u,o)=>{o=o||{};o.headers=Object.assign({"X-Admin-Token":$("tok").value},o.headers||{});const r=await fetch(u,o);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||r.status);return j};
-const hdr=()=>({"Content-Type":"application/json","X-Admin-Token":$("tok").value});
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const PAGES=[["overview","Overview","◎"],["integrations","Integrations","⧉"],["pipelines","AI pipelines","⇉"],["data","Data room","▤"],["lab","Retrieval lab","⌕"],["traces","Traces","≋"],["eval","Evaluation","✓"],["settings","Settings","⚙"]];
+const CAPS={llm:["Language model","Answers open questions from retrieved clauses. The rules engine computes amounts and dates either way."],ocr:["OCR / vision","Reads scans, handwriting, screenshots and table images when documents are ingested."],stt:["Speech to text","Transcribes the question spoken into the mic, and recorded calls at ingestion."],tts:["Text to speech","Reads the answer aloud on the voice page."]};
+const CAPSHORT={llm:"chat",ocr:"vision / OCR",stt:"speech to text",tts:"text to speech"};
+const COLORS=["#2f5bea","#7c3aed","#0f9d6b","#d97706","#db2777","#0891b2","#4f46e5","#65a30d","#dc2626","#475569"];
+$("nav").innerHTML=PAGES.map(([k,t,i])=>`<button data-k="${k}" onclick="show('${k}')"><span class="ico">${i}</span>${t}</button>`).join("");
+function show(k){if(!PAGES.find(p=>p[0]===k))k="overview";document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id===k));document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("on",b.dataset.k===k));
+ $("title").textContent=PAGES.find(p=>p[0]===k)[1];if(location.hash!=="#"+k)history.replaceState(null,"","#"+k);({overview:loadOverview,integrations:loadInteg,pipelines:loadPipes,data:loadDocs,traces:loadTraces,eval:loadEval,settings:loadKeys})[k]?.()}
+window.addEventListener("hashchange",()=>show(location.hash.slice(1)));
+function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(t._t);t._t=setTimeout(()=>t.style.display="none",3800)}
+$("tok").value=sessionStorage.getItem("lanesure_tok")||"";
+function saveTok(){sessionStorage.setItem("lanesure_tok",$("tok").value);toast($("tok").value?"Token will be sent with changes":"Token cleared")}
+const H=(json)=>Object.assign({"X-Admin-Token":$("tok").value},json?{"Content-Type":"application/json"}:{});
+const J=async(u,o)=>{o=o||{};o.headers=Object.assign(H(o.body&&typeof o.body==="string"),o.headers||{});const r=await fetch(u,o);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(typeof j.detail==="string"?j.detail:(r.status===403?"Admin token required":"Error "+r.status));return j};
+const why=w=>/is not set$/.test(w||"")?"no key":/not reachable/.test(w||"")?"offline":/not installed/.test(w||"")?"not installed":(w||"not ready");
+const st=p=>p.circuit_open?'<span class="pill bad"><i class="dot"></i>circuit open</span>':!p.enabled?'<span class="pill">off</span>':p.ready?'<span class="pill ok"><i class="dot"></i>ready</span>':`<span class="pill warn" title="${esc(p.why_not)}">${esc(why(p.why_not))}</span>`;
+function writable(w){$("wpill").className="pill "+(w?"ok":"warn");$("wpill").innerHTML=w?'<i class="dot"></i>changes enabled with token':"read-only (no ADMIN_TOKEN on host)"}
 
-// ---- providers
-const CAPS={llm:["Language model","Answers open questions from retrieved clauses"],ocr:["OCR / vision","Reads scans, handwriting, screenshots and table images at ingest time"],stt:["Speech to text","Transcribes the question spoken into the mic and recorded calls"],tts:["Text to speech","Reads the answer aloud"]};
-let PROV=[];
-async function loadProv(){loadKeys();const d=await J("/admin/api/providers");PROV=d.providers;$("writable").textContent=d.writable?"changes enabled":"settings read-only without the token";$("writable").className="pill "+(d.writable?"ok":"warn");drawProv()}
-function drawProv(){$("provlist").innerHTML=Object.keys(CAPS).map(cap=>{const ps=PROV.filter(p=>p.capability===cap);
- return `<div class="card"><h2>${CAPS[cap][0]}</h2><p class="sub">${CAPS[cap][1]}</p><table><thead><tr><th>Order</th><th>Provider</th><th>Role</th><th>Status</th><th>Calls / fails</th><th>Last</th><th></th></tr></thead><tbody>`+
- ps.map((p,i)=>`<tr><td><button class="b" onclick="move('${p.id}',-1)" ${i?"":"disabled"}>&uarr;</button> <button class="b" onclick="move('${p.id}',1)" ${i<ps.length-1?"":"disabled"}>&darr;</button> ${p.order}</td>
- <td><b>${esc(p.label)}</b><div class="mut mono">${esc(p.model||p.kind)}${p.open_source?' &middot; open source':''}</div></td>
- <td><select onchange="setf('${p.id}','role',this.value)"><option ${p.role==="primary"?"selected":""}>primary</option><option ${p.role==="fallback"?"selected":""}>fallback</option></select></td>
- <td>${p.circuit_open?'<span class="pill bad">circuit open</span>':p.ready?'<span class="pill ok">ready</span>':`<span class="pill warn" title="${esc(p.why_not)}">${esc(p.why_not||"not ready")}</span>`}</td>
- <td>${p.calls} / ${p.failures}</td><td class="mut">${p.last_ms!=null?p.last_ms+" ms":""}${p.last_error?`<div class="mono" style="color:var(--bad)">${esc(p.last_error)}</div>`:""}</td>
- <td><label><input type="checkbox" ${p.enabled?"checked":""} onchange="setf('${p.id}','enabled',this.checked)"> on</label> <button class="b" onclick="test('${p.id}',this)">Test</button>${p.custom?` <button class="b" onclick="delProv('${p.id}')">Remove</button>`:""}<div id="t_${p.id}" class="mono mut"></div></td></tr>`).join("")+`</tbody></table></div>`}).join("")}
-async function save(ch){try{const d=await J("/admin/api/providers",{method:"PUT",headers:hdr(),body:JSON.stringify(ch)});PROV=d.providers;drawProv();toast("Saved")}catch(e){toast(e.message);loadProv()}}
-const setf=(id,f,v)=>save({[id]:{[f]:v}});
-function move(id,dir){const p=PROV.find(x=>x.id===id),ps=PROV.filter(x=>x.capability===p.capability).sort((a,b)=>a.order-b.order),i=ps.findIndex(x=>x.id===id),o=ps[i+dir];if(!o)return;
- const ch={};ps.forEach((x,n)=>ch[x.id]={order:n+1});ch[id].order=o.order;ch[o.id].order=p.order;
- ps.forEach(x=>{if(x.id!==id&&x.id!==o.id)ch[x.id]={order:x.order}});save(ch)}
-async function test(id,btn){const el=$("t_"+id);el.textContent="testing...";btn.disabled=true;try{const r=await J(`/admin/api/providers/${id}/test`,{method:"POST"});el.innerHTML=r.ok?`<span style="color:var(--ok)">ok</span> ${r.ms} ms &middot; ${esc(r.preview||"")}`:`<span style="color:var(--bad)">${esc(r.error)}</span>`}catch(e){el.textContent=e.message}btn.disabled=false;loadProv()}
-async function loadKeys(){const d=await J("/admin/api/keys");$("keyrows").innerHTML=d.keys.map(k=>`<tr><td class="mono">${esc(k.name)}${k.note?`<div class="mut">${esc(k.note)}</div>`:""}</td>
- <td>${k.set?`<span class="pill ok">set &middot; ${esc(k.source)}</span>`:'<span class="pill warn">not set</span>'}</td><td class="mut">${esc(k.used_by.join(", ")||"-")}</td>
- <td><input id="kv_${k.name}" type="password" autocomplete="off" placeholder="paste to set or replace" style="width:220px"></td>
- <td><button class="b" onclick="saveKey('${k.name}','kv_${k.name}')">Save</button>${k.source==="console"?` <button class="b" onclick="clearKey('${k.name}')">Clear</button>`:""}</td></tr>`).join("")}
-async function saveKey(name,inp){const v=$(inp).value.trim();if(!name||!v){toast("Enter a key name and a value");return}
- try{await J("/admin/api/keys/"+encodeURIComponent(name.trim().toUpperCase()),{method:"PUT",headers:hdr(),body:JSON.stringify({value:v})});$(inp).value="";toast("Key saved: "+name.toUpperCase());loadKeys();loadProv()}catch(e){toast(e.message)}}
-async function clearKey(name){if(!confirm("Clear "+name+" from the console's key store?"))return;try{await J("/admin/api/keys/"+encodeURIComponent(name),{method:"DELETE",headers:hdr()});toast("Cleared "+name);loadKeys();loadProv()}catch(e){toast(e.message)}}
-async function addProv(){const b={capability:$("np_cap").value,label:$("np_label").value,base_url:$("np_base").value,model:$("np_model").value,key_env:$("np_key").value,voice:$("np_voice").value,open_source:$("np_os").checked};
- try{const d=await J("/admin/api/providers/add",{method:"POST",headers:hdr(),body:JSON.stringify(b)});PROV=d.providers;drawProv();loadKeys();["np_label","np_base","np_model","np_key","np_voice"].forEach(i=>$(i).value="");toast("Provider added as the last fallback")}catch(e){toast(e.message)}}
-async function delProv(id){if(!confirm("Remove "+id+"?"))return;try{const d=await J("/admin/api/providers/"+id,{method:"DELETE",headers:hdr()});PROV=d.providers;drawProv();loadKeys();toast("Removed")}catch(e){toast(e.message)}}
-async function resetProv(){try{await J("/admin/api/providers/reset",{method:"POST",headers:hdr()});toast("Reset");loadProv()}catch(e){toast(e.message)}}
+// ---------------- overview
+async function loadOverview(){const [h,p,e,ig]=await Promise.all([fetch("/health").then(r=>r.json()),J("/admin/api/pipelines"),J("/admin/api/evaluation"),J("/admin/api/integrations")]);
+ writable(p.writable);const con=ig.integrations.filter(i=>i.connected).length,sAI=e.scores.ai,sNo=e.scores.no_ai;
+ const k=[[h.documents,"documents in the data room"],[h.chunks,"clause-level chunks indexed"],[con+" / "+ig.integrations.length,"AI integrations connected"],[sAI?`${sAI.summary.points}/${sAI.summary.points_checked}`:(sNo?`${sNo.summary.points}/${sNo.summary.points_checked}`:"-"),sAI?"scenario points with AI":"scenario points without AI"]];
+ $("kpis").innerHTML=k.map(([n,l])=>`<div class="card kpi"><div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`).join("");
+ $("ovpipes").innerHTML=Object.keys(CAPS).map(c=>{const P=p.pipelines[c],all=[...P.slots,...P.fallback],live=all.find(x=>x.enabled&&x.ready);
+  return `<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--line2)"><b>${CAPS[c][0]}</b><span>${live?`<span class="pill ${live.open_source&&live.slot.includes("fallback")?"os":"ok"}">${esc(live.label)}</span>`:'<span class="pill warn">built-in only</span>'}</span></div>`}).join("");
+ $("ovscore").innerHTML=["ai","no_ai"].map(m=>{const s=e.scores[m];return `<div style="margin:6px 0 14px"><div class="row between"><b>${esc(e.modes[m])}</b><span>${s?`<b>${s.summary.points}</b> of ${s.summary.points_checked}`:'<span class="mut">not run yet</span>'}</span></div><div class="bar mt"><i style="width:${s?100*s.summary.points/s.summary.points_checked:0}%;background:${m==="ai"?"var(--acc)":"var(--os)"}"></i></div></div>`}).join("")+`<a href="#eval" onclick="show('eval')">Open evaluation &rarr;</a>`}
 
-// ---- traces
-async function loadTraces(){const t=await J("/admin/api/traces?n=60");$("trrows").innerHTML=t.map(r=>`<tr class="click" onclick="trace(${r.id})"><td>${r.id}</td><td>${esc(r.question.slice(0,70))}</td><td class="mut">${esc(r.user.role)}</td><td>${r.refused?'<span class="pill warn">declined</span>':esc(r.value??"-")}</td><td>${r.total_ms}</td></tr>`).join("")||"<tr><td colspan=5 class=mut>No questions asked yet.</td></tr>"}
+// ---------------- integrations
+let INTEG=[];
+async function loadInteg(){const d=await J("/admin/api/integrations");INTEG=d.integrations;writable(d.writable);
+ $("icards").innerHTML=INTEG.map((i,n)=>{const col=COLORS[n%COLORS.length];
+  return `<div class="card icard"><div class="hd"><div class="av" style="background:${col}">${esc(i.name[0])}</div><div style="flex:1"><b>${esc(i.name)}</b>${i.self_hosted?' <span class="pill os">open source · our server</span>':""}${i.custom?' <span class="pill">custom</span>':""}<div class="mono mut" style="word-break:break-all">${esc(i.base_url)}</div></div>
+  <span class="pill ${i.connected?"ok":"warn"}"><i class="dot"></i>${i.connected?(i.key_env?"connected":"no key needed"):"not connected"}</span></div>
+  <div class="small mut">${esc(i.blurb||"")}</div>
+  <div class="caps">${i.capabilities.map(c=>`<span class="pill acc">${CAPSHORT[c]}</span>`).join("")}${i.used_in.map(u=>`<span class="pill ok">in ${esc(u)}</span>`).join("")}</div>
+  ${i.key_env?`<div class="small mut">Key <span class="mono">${esc(i.key_env)}</span>${i.key_set?` · set in ${esc(i.key_source)}`:""}</div><div class="keyrow"><input id="k_${i.id}" type="password" autocomplete="off" placeholder="${i.key_set?"replace key":"paste API key"}"><button class="btn pri sm" onclick="saveKey('${i.key_env}','k_${i.id}')">Save</button>${i.key_source==="console"?`<button class="btn sm" onclick="clearKey('${i.key_env}')">Clear</button>`:""}</div>`:""}
+  <div class="row between"><span class="small mut">${i.models_count?`${i.models_count} models fetched`:"models not fetched yet"}</span><span class="row" style="gap:6px"><button class="btn sm" onclick="fetchModels('${i.id}',this)" ${i.connected?"":"disabled"}>Fetch models</button>${i.docs?`<a class="small" href="${esc(i.docs)}" target="_blank" rel="noopener">Get a key</a>`:""}${i.custom?`<button class="btn sm ghost" onclick="delInteg('${i.id}')">Remove</button>`:""}</span></div></div>`}).join("")}
+async function fetchModels(id,b){b.disabled=true;b.textContent="Fetching...";try{const r=await J(`/admin/api/integrations/${id}/models`,{method:"POST"});toast(`${r.models.length} models available`);loadInteg()}catch(e){toast(e.message);b.disabled=false;b.textContent="Fetch models"}}
+async function addInteg(){const b={name:$("ci_name").value,base_url:$("ci_base").value,key_env:$("ci_key").value,capabilities:[...document.querySelectorAll(".ci_cap:checked")].map(x=>x.value)};
+ try{await J("/admin/api/integrations",{method:"POST",body:JSON.stringify(b)});["ci_name","ci_base","ci_key"].forEach(i=>$(i).value="");toast("Integration added: save its key, then use it in a pipeline");loadInteg()}catch(e){toast(e.message)}}
+async function delInteg(id){if(!confirm("Remove this integration? Pipelines that use it lose that slot."))return;try{await J("/admin/api/integrations/"+id,{method:"DELETE"});toast("Removed");loadInteg()}catch(e){toast(e.message)}}
+
+// ---------------- keys
+async function saveKey(name,inp){const v=$(inp).value.trim();name=(name||"").trim().toUpperCase();if(!name||!v){toast("Enter a value");return}
+ try{await J("/admin/api/keys/"+encodeURIComponent(name),{method:"PUT",body:JSON.stringify({value:v})});$(inp).value="";toast("Saved "+name+": in use now");refresh()}catch(e){toast(e.message)}}
+async function clearKey(name){if(!confirm("Clear "+name+" from the console's key store?"))return;try{await J("/admin/api/keys/"+encodeURIComponent(name),{method:"DELETE"});toast("Cleared "+name);refresh()}catch(e){toast(e.message)}}
+async function loadKeys(){const d=await J("/admin/api/keys");writable(d.writable);const own=new Set(INTEG.map(i=>i.key_env));if(!INTEG.length){try{INTEG=(await J("/admin/api/integrations")).integrations}catch(e){}}
+ const ks=d.keys.filter(k=>!new Set(INTEG.map(i=>i.key_env)).has(k.name));
+ $("keyrows").innerHTML=ks.map(k=>`<tr><td class="mono">${esc(k.name)}${k.note?`<div class="mut small">${esc(k.note)}</div>`:""}</td><td>${k.set?`<span class="pill ok">set · ${esc(k.source)}</span>`:'<span class="pill warn">not set</span>'}</td>
+ <td><input id="kv_${k.name}" type="password" autocomplete="off" placeholder="paste to set or replace" style="width:240px"></td><td><button class="btn sm pri" onclick="saveKey('${k.name}','kv_${k.name}')">Save</button>${k.source==="console"?` <button class="btn sm" onclick="clearKey('${k.name}')">Clear</button>`:""}</td></tr>`).join("")||'<tr><td colspan=4 class="empty">No other secrets.</td></tr>'}
+function refresh(){const k=location.hash.slice(1)||"overview";show(k)}
+
+// ---------------- pipelines
+let PIPES={};
+async function loadPipes(){const [p,ig]=await Promise.all([J("/admin/api/pipelines"),J("/admin/api/integrations")]);PIPES=p.pipelines;INTEG=ig.integrations;writable(p.writable);
+ const models={};await Promise.all(INTEG.map(async i=>{models[i.id]=i.models_count?(await J(`/admin/api/integrations/${i.id}/models`)).models:[]}));
+ $("pipes").innerHTML=Object.keys(CAPS).map(cap=>{const P=PIPES[cap],cfg=P.config,opts=INTEG.filter(i=>i.capabilities.includes(cap));
+  const slots=[0,1,2].map(n=>{const c=cfg[n]||{},live=P.slots.find(s=>s.slot===["primary","secondary","tertiary"][n]),ints=INTEG.find(i=>i.id===c.integration);
+   const sug=[...new Set([...(ints?.suggested?.[cap]||[]),...(models[c.integration]||[])])];
+   return `<div class="step"><div class="slot"><span>${["Primary","Secondary","Tertiary"][n]}</span>${live?st(live):'<span class="pill">empty</span>'}</div>
+   <select id="ps_${cap}_${n}" onchange="pipeIntegChanged('${cap}',${n})"><option value="">(none)</option>${opts.map(i=>`<option value="${i.id}" ${i.id===c.integration?"selected":""}>${esc(i.name)}${i.connected?"":" (no key)"}</option>`).join("")}</select>
+   <input id="pm_${cap}_${n}" list="dl_${cap}_${n}" placeholder="model" value="${esc(c.model||"")}"><datalist id="dl_${cap}_${n}">${sug.map(m=>`<option value="${esc(m)}">`).join("")}</datalist>
+   ${cap==="tts"?`<input id="pv_${cap}_${n}" placeholder="voice" value="${esc(c.voice||"")}">`:""}
+   <div class="meta">${live?`${live.calls} calls · ${live.failures} failed${live.last_ms!=null?" · last "+live.last_ms+" ms":""}`:"&nbsp;"}</div>${live?`<div class="row mt" style="gap:8px"><button class="btn sm" onclick="test('${live.id}',this)">Test</button><label class="small row" style="gap:4px"><input type="checkbox" ${live.enabled?"checked":""} onchange="setOn('${live.id}',this.checked)">enabled</label></div><div id="t_${live.id}" class="mono small mut"></div>`:""}${live&&live.last_error?`<div class="mono small" style="color:var(--bad)">${esc(live.last_error)}</div>`:""}</div><div class="arrow">&rarr;</div>`}).join("");
+  const fb=P.fallback.map(f=>`<div class="step os"><div class="slot"><span>Open-source fallback</span>${st(f)}</div><b>${esc(f.label)}</b><div class="meta">${f.open_source?'<span class="pill os">open source</span>':'<span class="pill">in the browser</span>'} ${f.calls} calls · ${f.failures} failed</div>
+   <div class="row mt" style="gap:8px">${f.kind!=="browser"?`<button class="btn sm" onclick="test('${f.id}',this)">Test</button>`:""}<label class="small row" style="gap:4px"><input type="checkbox" ${f.enabled?"checked":""} onchange="setOn('${f.id}',this.checked)">enabled</label></div><div id="t_${f.id}" class="mono small mut"></div></div><div class="arrow">&rarr;</div>`).join("");
+  const last=cap==="llm"?`<div class="step builtin"><div class="slot"><span>Always</span><span class="pill ok">built in</span></div><b>Rules engine + extractive answer</b><div class="meta">Amounts, dates, approvals and refusals are computed in code; open questions get the best-ranked passage with its source.</div></div>`:
+   cap==="ocr"?`<div class="step builtin"><div class="slot"><span>Always</span><span class="pill ok">built in</span></div><b>Text layer + cache</b><div class="meta">Each file is read once and cached by its hash; an illegible page is marked unreadable, never guessed.</div></div>`:'';
+  return `<div class="card"><div class="row between"><div><h2>${CAPS[cap][0]}</h2><p class="sub" style="margin:0">${CAPS[cap][1]}</p></div><button class="btn pri" onclick="savePipe('${cap}')">Save ${CAPS[cap][0].toLowerCase()} pipeline</button></div><div class="flow mt">${slots}${fb}${last||'<div class="mut small" style="align-self:center">end of chain</div>'}</div></div>`}).join("")}
+function pipeIntegChanged(cap,n){const i=INTEG.find(x=>x.id===$(`ps_${cap}_${n}`).value),dl=$(`dl_${cap}_${n}`);if(i){const s=i.suggested?.[cap]||[];dl.innerHTML=s.map(m=>`<option value="${esc(m)}">`).join("");if(!$(`pm_${cap}_${n}`).value&&s[0])$(`pm_${cap}_${n}`).value=s[0]}}
+async function savePipe(cap){const slots=[0,1,2].map(n=>({integration:$(`ps_${cap}_${n}`).value,model:$(`pm_${cap}_${n}`).value.trim(),voice:$(`pv_${cap}_${n}`)?.value||""})).filter(s=>s.integration||s.model);
+ try{await J("/admin/api/pipelines/"+cap,{method:"PUT",body:JSON.stringify(slots)});toast("Pipeline saved: in use now");loadPipes()}catch(e){toast(e.message)}}
+async function setOn(id,on){try{await J(`/admin/api/providers/${id}/enabled`,{method:"PUT",body:JSON.stringify({enabled:on})});toast(on?"Turned on":"Turned off");loadPipes()}catch(e){toast(e.message);loadPipes()}}
+async function test(id,b){const el=$("t_"+id);el.textContent="testing...";b.disabled=true;try{const r=await J(`/admin/api/providers/${id}/test`,{method:"POST"});el.innerHTML=r.ok?`<span style="color:var(--ok)">ok</span> ${r.ms} ms · ${esc((r.preview||"").slice(0,90))}`:`<span style="color:var(--bad)">${esc(r.error)}</span>`}catch(e){el.textContent=e.message}b.disabled=false}
+async function resetAll(){if(!confirm("Reset every pipeline and custom integration to the defaults? Keys are kept."))return;try{await J("/admin/api/providers/reset",{method:"POST"});toast("Reset");loadPipes()}catch(e){toast(e.message)}}
+
+// ---------------- data room
+let DOCS=[],SEL=null;
+async function loadDocs(){DOCS=await J("/admin/api/documents");drawDocs();rxStatus();
+ const by=(f)=>DOCS.reduce((a,d)=>(a[d[f]]=(a[d[f]]||0)+1,a),{});const s=by("status");
+ $("dstats").innerHTML=[[DOCS.length,"files"],[DOCS.reduce((a,d)=>a+d.chunks,0),"chunks"],[s.in_force||0,"in force (may answer)"],[DOCS.length-(s.in_force||0),"kept out of answers (draft, withdrawn, other insurer, unreadable...)"]].map(([n,l])=>`<div class="card kpi"><div class="n">${n}</div><div class="l">${l}</div></div>`).join("")}
+function drawDocs(){const f=($("dfilter").value||"").toLowerCase(),d=DOCS.filter(x=>(x.path+x.type+x.status+x.reader).toLowerCase().includes(f));$("dcount").textContent=`${d.length} of ${DOCS.length} files`;
+ $("docrows").innerHTML=d.map(x=>`<tr class="click ${SEL===x.path?"sel":""}" onclick="doc(${DOCS.indexOf(x)})"><td><span class="mono">${esc(x.file)}</span>${x.uploaded?' <span class="pill acc">uploaded</span>':""}<div class="mut small">${esc(x.path.split("/").slice(0,-1).join("/"))}</div></td><td>${esc(x.type)}</td>
+ <td><span class="pill ${x.status==="in_force"?"ok":x.readable?"warn":"bad"}">${esc(x.status)}</span></td><td class="mut small">${esc(x.reader)}</td><td>${x.chunks}</td></tr>`).join("")}
+async function doc(i){const d=DOCS[i];SEL=d.path;drawDocs();const c=await J("/admin/api/chunks?file="+encodeURIComponent(d.file));
+ $("docdetail").innerHTML=`<div class="row between"><b class="mono">${esc(d.file)}</b>${d.uploaded?`<button class="btn sm" onclick="delDoc('${esc(d.file)}')">Remove upload</button>`:""}</div>
+ <div class="row mt" style="gap:6px"><span class="pill acc">${esc(d.type)}</span><span class="pill ${d.status==="in_force"?"ok":"warn"}">${esc(d.status)}</span>${d.version?`<span class="pill">version ${esc(d.version)}</span>`:""}${d.effective_from?`<span class="pill">from ${esc(d.effective_from)}</span>`:""}${d.effective_to?`<span class="pill">to ${esc(d.effective_to)}</span>`:""}${d.region?`<span class="pill">${esc(d.region)}</span>`:""}<span class="pill">read by ${esc(d.reader)}</span></div>
+ ${d.notes.length?`<h2 class="mt">Reader notes</h2>`+d.notes.map(n=>`<div class="mono small">${esc(n)}</div>`).join(""):""}
+ <h2 class="mt">${c.length} chunks</h2>`+c.slice(0,40).map(k=>`<div style="border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin:8px 0"><div class="row" style="gap:6px"><span class="pill acc">${esc(k.locator)}</span><span class="pill ${k.status==="in_force"?"ok":"warn"}">${esc(k.status)}</span><span class="mut small">authority ${k.authority}${k.effective_from?" · from "+esc(k.effective_from):""}</span></div><div class="small" style="margin-top:6px">${esc(k.text.slice(0,420))}</div></div>`).join("")}
+const dz=$("drop");["dragover","dragenter"].forEach(e=>dz.addEventListener(e,ev=>{ev.preventDefault();dz.classList.add("hover")}));["dragleave","drop"].forEach(e=>dz.addEventListener(e,ev=>{ev.preventDefault();dz.classList.remove("hover")}));dz.addEventListener("drop",ev=>upload(ev.dataTransfer.files));
+async function upload(files){for(const f of files){const fd=new FormData();fd.append("file",f);try{const r=await fetch("/admin/api/documents",{method:"POST",headers:{"X-Admin-Token":$("tok").value},body:fd});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||(r.status===403?"Admin token required":"Error "+r.status));toast(`Uploaded ${f.name}: reading and indexing...`);
+  await new Promise(res=>{const poll=async()=>{const s=await J("/admin/api/reindex");rxShow(s);if(s.running)setTimeout(poll,2500);else res()};setTimeout(poll,1500)})}catch(e){toast(e.message)}}$("upf").value="";loadDocs()}
+async function delDoc(name){if(!confirm("Remove "+name+" and re-index?"))return;try{await J("/admin/api/documents/"+encodeURIComponent(name),{method:"DELETE"});toast("Removing and re-indexing...");setTimeout(loadDocs,4000)}catch(e){toast(e.message)}}
+async function rxStatus(){rxShow(await J("/admin/api/reindex"))}
+function rxShow(s){$("rxstat").innerHTML=s.running?'<span class="pill warn"><i class="dot"></i>re-indexing...</span>':s.error?`<span class="pill bad">${esc(s.error)}</span>`:s.last?`<span class="pill ok">indexed ${esc(s.last)}</span>`:`${s.documents} documents · ${s.chunks} chunks`}
+
+// ---------------- lab
+async function runLab(){$("labout").innerHTML='<div class="card mut">Searching... (the reranker takes a few seconds)</div>';const q=$("lq").value,role=$("lrole").value;
+ const modes=[["bm25","Keyword search (BM25)"],["no_rerank","+ embeddings (hybrid)"],["full","+ reranker (full pipeline)"]];
+ try{const res=await Promise.all(modes.map(([m])=>J(`/admin/api/search?q=${encodeURIComponent(q)}&role=${role}&mode=${m}&k=5`)));
+ $("labout").innerHTML=res.map((r,i)=>`<div class="card"><h2>${modes[i][1]}</h2>${r.other_insurer_terms.length?`<span class="pill bad">only another insurer uses: ${esc(r.other_insurer_terms.join(", "))}</span>`:""}`+
+ r.hits.slice(0,5).map((h,n)=>`<div style="margin:10px 0"><b>${n+1}.</b> <span class="mono">${esc(h.file)}, ${esc(h.locator)}</span> <span class="pill ${h.status==="in_force"?"ok":"warn"}">${esc(h.status)}</span><div class="mut small">${esc(h.text.slice(0,200))}</div></div>`).join("")+`</div>`).join("")}catch(e){$("labout").innerHTML=`<div class="card">${esc(e.message)}</div>`}}
+
+// ---------------- traces
+async function loadTraces(){const t=await J("/admin/api/traces?n=60");$("trrows").innerHTML=t.map(r=>`<tr class="click" onclick="trace(${r.id})"><td>${r.id}</td><td>${esc(r.question.slice(0,80))}</td><td class="mut small">${esc(r.user.role)}</td><td>${r.refused?'<span class="pill warn">declined</span>':esc(String(r.value??"-").slice(0,30))}</td><td>${r.total_ms}</td></tr>`).join("")||'<tr><td colspan=5 class="empty">No questions asked yet. Ask one on the assistant page.</td></tr>'}
 async function trace(id){const t=await J("/admin/api/traces/"+id);const r=t.response||{};
- $("trdetail").innerHTML=`<b>${esc(t.question)}</b><div class="mut">${esc(t.user.id)} &middot; ${esc(t.user.role)} &middot; ${t.total_ms} ms</div><div class="cap">Steps</div>`+
- t.events.map(e=>{const{kind,ms,...rest}=e;return `<div class="ev ${kind}"><span class="mut">${ms} ms</span> <b>${esc(kind)}</b> <span class="mono">${esc(Object.entries(rest).map(([k,v])=>k+"="+(typeof v==="object"?JSON.stringify(v):v)).join("  "))}</span></div>`}).join("")+
- `<div class="cap">Answer</div><div class="txt">${esc(r.answer)}</div><div class="cap">Sources</div>`+(r.sources||[]).map(s=>`<div class="mono">${esc(s)}</div>`).join("")}
+ $("trdetail").innerHTML=`<b>${esc(t.question)}</b><div class="mut small">${esc(t.user.id)} · ${esc(t.user.role)} · ${t.total_ms} ms</div><h2 class="mt">Steps</h2>`+
+ t.events.map(e=>{const{kind,ms,...rest}=e;return `<div class="ev ${kind}"><span class="mut small">${ms} ms</span> <b>${esc(kind)}</b> <span class="mono">${esc(Object.entries(rest).map(([k,v])=>k+"="+(typeof v==="object"?JSON.stringify(v):v)).join("  "))}</span></div>`}).join("")+
+ `<h2 class="mt">Answer</h2><div class="txt">${esc(r.answer)}</div><h2>Sources</h2>`+(r.sources||[]).map(s=>`<div class="mono small">${esc(s)}</div>`).join("")}
 
-// ---- data room
-let DOCS=[];
-async function loadDocs(){DOCS=await J("/admin/api/documents");drawDocs()}
-function drawDocs(){const f=($("dfilter").value||"").toLowerCase(),d=DOCS.filter(x=>(x.file+x.type+x.status+x.reader).toLowerCase().includes(f));$("dcount").textContent=d.length+" of "+DOCS.length+" files";
- $("docrows").innerHTML=d.map(x=>`<tr class="click" onclick="doc('${esc(x.file).replace(/'/g,"")}')"><td class="mono">${esc(x.file)}</td><td>${esc(x.type)}</td>
- <td><span class="pill ${x.status==="in_force"?"ok":x.readable?"warn":"bad"}">${esc(x.status)}</span></td><td class="mut">${esc(x.reader)}</td><td>${x.chunks}</td></tr>`).join("")}
-async function doc(file){const d=DOCS.find(x=>x.file===file),c=await J("/admin/api/chunks?file="+encodeURIComponent(file));
- $("docdetail").innerHTML=`<b class="mono">${esc(file)}</b><div class="mut">type ${esc(d.type)} &middot; status ${esc(d.status)} &middot; version ${esc(d.version||"-")} &middot; effective ${esc(d.effective_from||"-")} to ${esc(d.effective_to||"-")} &middot; region ${esc(d.region||"-")}</div>${d.notes.length?`<div class="cap">Reader notes</div>`+d.notes.map(n=>`<div class="mono">${esc(n)}</div>`).join(""):""}
- <div class="cap">${c.length} chunks</div>`+c.slice(0,40).map(k=>`<div class="card" style="padding:8px 10px"><span class="pill pri">${esc(k.locator)}</span> <span class="pill ${k.status==="in_force"?"ok":"warn"}">${esc(k.status)}</span> <span class="mut">authority ${k.authority}${k.effective_from?" &middot; from "+esc(k.effective_from):""}</span><div class="mono">${esc(k.text.slice(0,420))}</div></div>`).join("")}
+// ---------------- evaluation
+let EVT=null;
+async function loadEval(){const e=await J("/admin/api/evaluation");$("evret").textContent=e.retrieval||"No results yet.";
+ $("scorecards").innerHTML=["ai","no_ai"].map(m=>{const s=e.scores[m],run=e.run.running&&e.run.mode===m;
+  return `<div class="card"><div class="row between"><div><span class="pill ${m==="ai"?"acc":"os"}">${m==="ai"?"With AI":"Without AI"}</span><div class="mut small mt">${esc(e.modes[m])}</div></div><button class="btn ${m==="ai"?"pri":""}" onclick="runScore('${m}')" ${e.run.running?"disabled":""}>${run?`Running ${e.run.done}/${e.run.total}...`:"Run now"}</button></div>
+  ${s?`<div class="row mt" style="align-items:baseline;gap:8px"><span class="score">${s.summary.points}</span><span class="mut">of ${s.summary.points_checked} points · ${s.summary.scenarios_handled} of ${s.summary.scenarios_checked} scenarios</span></div>
+  <div class="bar"><i style="width:${100*s.summary.points/s.summary.points_checked}%;background:${m==="ai"?"var(--acc)":"var(--os)"}"></i></div>
+  <div class="row mt" style="gap:6px">${Object.entries(s.summary.points_by_level).map(([l,v])=>`<span class="pill">${esc(l)}: ${esc(v)}</span>`).join("")}</div>
+  <div class="mut small mt">Run ${esc(s.at)} · ${s.seconds} s · median ${s.summary.median_answer_ms} ms per answer${s.models&&s.models.length?" · models: "+esc(s.models.join(", ")):""}</div>`:'<div class="empty">Not run yet. Press Run now.</div>'}</div>`}).join("")+(e.run.last_error?`<div class="card" style="color:var(--bad)">Last run failed: ${esc(e.run.last_error)}</div>`:"");
+ const A=e.scores.ai,N=e.scores.no_ai,ids=[...new Set([...(A?.rows||[]),...(N?.rows||[])].map(r=>r.id))].sort();
+ const f=(s,id)=>{const r=s?.rows.find(x=>x.id===id);return r?(r.handled?'<span class="yes">✓</span>':'<span class="no">✗</span>'):'<span class="mut">-</span>'};
+ $("cmprows").innerHTML=ids.map(id=>{const r=(A?.rows||[]).find(x=>x.id===id)||(N?.rows||[]).find(x=>x.id===id),diff=A&&N&&((A.rows.find(x=>x.id===id)||{}).handled!==(N.rows.find(x=>x.id===id)||{}).handled);
+  return `<tr ${diff?'style="background:#fffbeb"':""}><td><b>${esc(id)}</b> ${esc(r.title)}</td><td>${r.level}</td><td>${r.points}</td><td>${f(A,id)}</td><td>${f(N,id)}</td><td class="mut small">${esc(r.reason)}</td></tr>`}).join("")||'<tr><td colspan=6 class="empty">Run the scorer to compare.</td></tr>';
+ clearTimeout(EVT);if(e.run.running)EVT=setTimeout(loadEval,3000)}
+async function runScore(m){try{await J("/admin/api/score?mode="+m,{method:"POST"});toast("Scoring started");loadEval()}catch(e){toast(e.message)}}
 
-// ---- retrieval lab
-async function runLab(){$("labout").innerHTML='<div class="mut">Searching... (the reranker takes a few seconds)</div>';const q=$("lq").value,role=$("lrole").value;
- const modes=[["bm25","Keyword only (BM25)"],["no_rerank","+ embeddings (hybrid, RRF)"],["full","+ reranker (full pipeline)"]];
- const res=await Promise.all(modes.map(([m])=>J(`/admin/api/search?q=${encodeURIComponent(q)}&role=${role}&mode=${m}&k=5`)));
- $("labout").innerHTML=res.map((r,i)=>`<div class="card"><h2>${modes[i][1]}</h2>${r.other_insurer_terms.length?`<div class="pill bad">only another insurer uses: ${esc(r.other_insurer_terms.join(", "))}</div>`:""}`+
- r.hits.slice(0,5).map((h,n)=>`<div style="margin:8px 0"><b>${n+1}.</b> <span class="mono">${esc(h.file)}, ${esc(h.locator)}</span> <span class="pill ${h.status==="in_force"?"ok":"warn"}">${esc(h.status)}</span><div class="mut">${esc(h.text.slice(0,200))}</div></div>`).join("")+`</div>`).join("")}
-
-// ---- evaluation
-async function runScore(){const b=$("runscore");b.disabled=true;$("scorestat").textContent="Running 53 questions... (up to a minute with the model)";
- try{const r=await J("/admin/api/score",{method:"POST"});$("scorestat").textContent=`${r.summary.points} of ${r.summary.points_checked} points, ${r.seconds} s`;$("evscore").textContent=r.markdown}
- catch(e){$("scorestat").textContent="Failed: "+e.message}finally{b.disabled=false}}
-async function loadEval(){const e=await J("/admin/api/evaluation");$("evret").textContent=e.retrieval||"No results yet. Run: python eval/retrieval_stages.py";$("evscore").textContent=e.scorecard||"No SCORECARD.md yet."}
-fetch("/health").then(r=>r.json()).then(h=>{$("env").textContent=`${h.documents} documents, ${h.chunks} chunks`});
-try{$("tok").value=sessionStorage.getItem("admtok")||""}catch(e){}
-$("tok").addEventListener("change",()=>{try{sessionStorage.setItem("admtok",$("tok").value)}catch(e){}show((location.hash||"#providers").slice(1))});
-show((location.hash||"#providers").slice(1));
-window.addEventListener("hashchange",()=>{const k=location.hash.slice(1);if(TABS.some(([t])=>t===k)&&!$(k).classList.contains("on"))show(k)});
+fetch("/health").then(r=>r.json()).then(h=>{$("env").textContent=`${h.documents} documents · ${h.chunks} chunks`});
+show(location.hash.slice(1)||"overview");
 </script></body></html>

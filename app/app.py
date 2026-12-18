@@ -30,7 +30,7 @@ if os.path.exists(_ENV):
             if not os.environ.get(_k):
                 os.environ[_k] = _v
 
-from fastapi import FastAPI, UploadFile, File, Header, HTTPException
+from fastapi import Body, FastAPI, UploadFile, File, Header, HTTPException
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel
 
@@ -950,42 +950,79 @@ def admin_providers():
             "writable": bool(os.environ.get("ADMIN_TOKEN"))}
 
 
-@app.put("/admin/api/providers")
-def admin_update_providers(changes: dict, x_admin_token: str = Header(default="")):
-    _admin(x_admin_token)
-    try:
-        providers.update(changes)
-    except (KeyError, ValueError) as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    return admin_providers()
-
-
 @app.post("/admin/api/providers/reset")
 def admin_reset_providers(x_admin_token: str = Header(default="")):
     _admin(x_admin_token)
     providers.reset()
-    return admin_providers()
+    return admin_pipelines()
 
 
-@app.post("/admin/api/providers/add")
-def admin_add_provider(spec: dict, x_admin_token: str = Header(default="")):
-    """Adds any OpenAI-compatible endpoint (another model host, a vision model, a voice) as the last fallback."""
+# ---- integrations: the AI services the assistant can call
+@app.get("/admin/api/integrations")
+def admin_integrations():
+    return {"integrations": providers.integrations(), "writable": bool(os.environ.get("ADMIN_TOKEN"))}
+
+
+@app.post("/admin/api/integrations")
+def admin_add_integration(spec: dict, x_admin_token: str = Header(default="")):
+    """A custom OpenAI-compatible service: any host, any key name."""
     _admin(x_admin_token)
     try:
-        providers.add_provider(spec)
+        providers.add_integration(spec)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    return admin_providers()
+    return admin_integrations()
 
 
-@app.delete("/admin/api/providers/{pid}")
-def admin_remove_provider(pid: str, x_admin_token: str = Header(default="")):
+@app.delete("/admin/api/integrations/{iid}")
+def admin_remove_integration(iid: str, x_admin_token: str = Header(default="")):
     _admin(x_admin_token)
     try:
-        providers.remove_provider(pid)
+        providers.remove_integration(iid)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    return admin_providers()
+    return admin_integrations()
+
+
+@app.post("/admin/api/integrations/{iid}/models")
+def admin_fetch_models(iid: str, x_admin_token: str = Header(default="")):
+    """Asks the service for its model list (uses the key, so admin only)."""
+    _admin(x_admin_token)
+    try:
+        ids = providers.fetch_models(iid)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"models": ids}
+
+
+@app.get("/admin/api/integrations/{iid}/models")
+def admin_models(iid: str):
+    return {"models": providers.models_of(iid)}
+
+
+# ---- pipelines: which service and model does each job, in what order
+@app.get("/admin/api/pipelines")
+def admin_pipelines():
+    return {"pipelines": providers.pipelines(), "writable": bool(os.environ.get("ADMIN_TOKEN"))}
+
+
+@app.put("/admin/api/pipelines/{cap}")
+def admin_set_pipeline(cap: str, slots: list = Body(...), x_admin_token: str = Header(default="")):
+    _admin(x_admin_token)
+    try:
+        providers.set_pipeline(cap, slots)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return admin_pipelines()
+
+
+@app.put("/admin/api/providers/{pid}/enabled")
+def admin_enable(pid: str, body: dict, x_admin_token: str = Header(default="")):
+    _admin(x_admin_token)
+    if not providers.get(pid):
+        raise HTTPException(status_code=404, detail="no such provider")
+    providers.set_enabled(pid, bool(body.get("enabled")))
+    return admin_pipelines()
 
 
 class KeyIn(BaseModel):
@@ -1063,7 +1100,7 @@ def admin_documents(x_admin_token: str = Header(default="")):
     return [{"file": d.file, "path": d.path, "type": d.doc_type, "status": d.status, "version": d.version,
              "effective_from": d.effective_from, "effective_to": d.effective_to, "region": d.region,
              "reader": d.reader, "readable": d.readable, "notes": d.notes, "chars": len(d.text),
-             "chunks": counts.get(d.file, 0)} for d in sorted(DOCS, key=lambda d: d.path)]
+             "chunks": counts.get(d.file, 0), "uploaded": d.path.startswith("90_Uploaded/")} for d in sorted(DOCS, key=lambda d: d.path)]
 
 
 @app.get("/admin/api/chunks")
@@ -1092,6 +1129,22 @@ def admin_search(q: str, role: str = "claims_executive", mode: str = "full", k: 
                       "text": (redact_secrets if admin else _public)(c.text[:500])} for c in hits]}
 
 
+SCORE_DIR = os.path.dirname(providers.STATE)
+SCORE_MODES = {"ai": "With AI (the model pipeline on)", "no_ai": "Without AI (rules engine and extractive answers only)"}
+_score_lock = threading.Lock()
+SCORE_RUN = {"running": False}
+
+
+def _saved_score(mode):
+    """The last run of this mode: the server's own, else the one committed in eval/."""
+    for path in (os.path.join(SCORE_DIR, f"score_{mode}.json"), os.path.join(HERE, "..", "eval", f"scorecard_{mode}.json")):
+        try:
+            return json.load(open(path, encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+    return None
+
+
 @app.get("/admin/api/evaluation")
 def admin_evaluation():
     root = os.path.join(HERE, "..")
@@ -1100,28 +1153,24 @@ def admin_evaluation():
             return open(os.path.join(root, rel), encoding="utf-8").read()
         except OSError:
             return ""
-    return {"retrieval": read("eval/retrieval_stages_results.md"), "scorecard": read("SCORECARD.md")}
+    return {"retrieval": read("eval/retrieval_stages_results.md"), "scorecard": read("SCORECARD.md"),
+            "modes": SCORE_MODES, "scores": {m: _saved_score(m) for m in SCORE_MODES}, "run": SCORE_RUN}
 
 
-_score_lock = threading.Lock()
-
-
-@app.post("/admin/api/score")
-def admin_score(x_admin_token: str = Header(default="")):
-    """Runs the kit's scorer in-process: the 53 scenario questions through the same code as /ask, scored by
-    tools/score.py against scenarios/key.jsonl. Open to everyone, limited to one run every 5 minutes because a run uses model quota."""
-    if not _is_admin(x_admin_token):
-        _throttle("score", 300)
-    if not _score_lock.acquire(blocking=False):
-        raise HTTPException(status_code=409, detail="a scoring run is already in progress")
+def _score_job(mode):
+    """The kit's scorer in-process: the scenario questions through the same code as /ask, scored by tools/score.py
+    against scenarios/key.jsonl. Without AI, language models are switched off for this run only (a context flag),
+    so live users are unaffected."""
+    import importlib.util
+    tok = providers.MODELS_OFF.set(mode == "no_ai")
     try:
-        import importlib.util
         root = os.path.join(HERE, "..")
         spec = importlib.util.spec_from_file_location("kit_score", os.path.join(root, "tools", "score.py"))
         kit = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(kit)
         read = lambda rel: [json.loads(l) for l in open(os.path.join(root, rel), encoding="utf-8") if l.strip()]
         questions, key = read("scenarios/questions.jsonl"), read("scenarios/key.jsonl")
+        SCORE_RUN.update(total=len(questions), done=0)
         answers, t_run = [], time.time()
         for q in questions:
             t0 = time.time()
@@ -1130,16 +1179,104 @@ def admin_score(x_admin_token: str = Header(default="")):
             except Exception as e:   # one bad question must not stop the run
                 resp = {"answer": f"error: {type(e).__name__}", "value": None, "sources": [], "refused": False}
             answers.append({"id": q["id"], "response": resp, "latency_ms": round((time.time() - t0) * 1000)})
+            SCORE_RUN["done"] += 1
         summary, rows = kit.score(key, answers)
-        return {"summary": summary, "rows": rows, "markdown": kit.scorecard(summary, rows),
-                "seconds": round(time.time() - t_run, 1)}
+        lat = sorted(a["latency_ms"] for a in answers)
+        out = {"mode": mode, "label": SCORE_MODES[mode], "at": time.strftime("%Y-%m-%d %H:%M"), "summary": summary,
+               "rows": rows, "markdown": kit.scorecard(summary, rows), "seconds": round(time.time() - t_run, 1),
+               "median_ms": lat[len(lat) // 2] if lat else None,
+               "models": [p["label"] for p in providers.providers("llm") if p.get("enabled", True) and providers.status(p)["ready"]] if mode == "ai" else []}
+        os.makedirs(SCORE_DIR, exist_ok=True)
+        json.dump(out, open(os.path.join(SCORE_DIR, f"score_{mode}.json"), "w", encoding="utf-8"), ensure_ascii=False)
+        SCORE_RUN.update(last_error=None)
+    except Exception as e:
+        SCORE_RUN.update(last_error=f"{type(e).__name__}: {e}")
     finally:
+        providers.MODELS_OFF.reset(tok)
+        SCORE_RUN["running"] = False
         _score_lock.release()
+
+
+@app.post("/admin/api/score")
+def admin_score(mode: str = "ai", x_admin_token: str = Header(default="")):
+    """Starts a scorer run in the background (with the CPU model a run can take minutes); poll /admin/api/evaluation.
+    Open to everyone, limited to one run every 5 minutes because a run uses model quota."""
+    if mode not in SCORE_MODES:
+        raise HTTPException(status_code=400, detail="mode is ai or no_ai")
+    if not _is_admin(x_admin_token):
+        _throttle("score", 300)
+    if not _score_lock.acquire(blocking=False):
+        raise HTTPException(status_code=409, detail="a scoring run is already in progress")
+    SCORE_RUN.update(running=True, mode=mode, done=0, total=0, started=time.strftime("%H:%M:%S"))
+    threading.Thread(target=_score_job, args=(mode,), daemon=True).start()
+    return SCORE_RUN
+
+
+# ---- data room uploads: a new document is read, classified, chunked and searchable without a redeploy
+UPLOAD_DIR = os.path.join(DATA_DIR, "documents", "90_Uploaded")
+UPLOAD_TYPES = {".pdf", ".docx", ".xlsx", ".csv", ".md", ".txt", ".png", ".jpg", ".jpeg", ".wav", ".mp3", ".m4a"}
+REINDEX = {"running": False, "last": None, "error": None}
+_reindex_lock = threading.Lock()
+
+
+def _reindex():
+    global DOCS, CHUNKS, K, R
+    try:
+        t = time.time()
+        d, c = ingest.load(DATA_DIR)          # unchanged files come from the cache, so only new ones are read
+        k, r = KB(d, c), Retriever(c)
+        DOCS, CHUNKS, K, R = d, c, k, r       # swap in one step: questions in flight finish on the old index
+        REINDEX.update(last=f"{time.strftime('%H:%M:%S')}: {len(d)} documents, {len(c)} chunks in {time.time() - t:.0f}s", error=None)
+    except Exception as e:                    # a bad upload never takes the old index down
+        REINDEX.update(error=f"{type(e).__name__}: {str(e)[:200]}")
+    finally:
+        REINDEX["running"] = False
+        _reindex_lock.release()
+
+
+def _start_reindex():
+    if not _reindex_lock.acquire(blocking=False):
+        raise HTTPException(status_code=409, detail="re-indexing is already running")
+    REINDEX["running"] = True
+    threading.Thread(target=_reindex, daemon=True).start()
+
+
+@app.get("/admin/api/reindex")
+def admin_reindex_status():
+    return REINDEX | {"documents": len(DOCS), "chunks": len(CHUNKS)}
+
+
+@app.post("/admin/api/documents")
+async def admin_upload(file: UploadFile = File(...), x_admin_token: str = Header(default="")):
+    _admin(x_admin_token)
+    name = re.sub(r"[^A-Za-z0-9._ -]+", "_", os.path.basename(file.filename or "")).strip(" .")[:120]
+    ext = os.path.splitext(name)[1].lower()
+    if not name or ext not in UPLOAD_TYPES:
+        raise HTTPException(status_code=400, detail="supported: " + " ".join(sorted(UPLOAD_TYPES)))
+    data = await file.read()
+    if len(data) > 25 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="25 MB at most")
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+    open(os.path.join(UPLOAD_DIR, name), "wb").write(data)
+    _start_reindex()
+    return {"saved": f"90_Uploaded/{name}", "bytes": len(data)} | REINDEX
+
+
+@app.delete("/admin/api/documents/{name}")
+def admin_delete_upload(name: str, x_admin_token: str = Header(default="")):
+    _admin(x_admin_token)
+    path = os.path.join(UPLOAD_DIR, os.path.basename(name))
+    if not os.path.isfile(path):
+        raise HTTPException(status_code=404, detail="only uploaded documents can be removed")
+    os.remove(path)
+    _start_reindex()
+    return REINDEX
 
 
 @app.get("/admin", response_class=HTMLResponse)
 def admin_page():
-    return open(os.path.join(HERE, "static", "admin.html"), encoding="utf-8").read()
+    return HTMLResponse(open(os.path.join(HERE, "static", "admin.html"), encoding="utf-8").read(),
+                        headers={"Cache-Control": "no-store"})
 
 
 @app.get("/", response_class=HTMLResponse)

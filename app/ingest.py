@@ -37,7 +37,7 @@ CACHE_FILE = os.path.join(HERE, "cache", "extracted.json")
 
 # Authority when two documents disagree (Manual 2.1-2.9): wording first, then circulars in force,
 # then the manual, SOP, guidelines; bulletins only report; FAQ and brochure simplify.
-AUTHORITY = {"wording": 100, "addon_wording": 100, "rate_card": 95, "circular": 90, "manual": 80, "sop": 75,
+AUTHORITY = {"uploaded": 70, "wording": 100, "addon_wording": 100, "rate_card": 95, "circular": 90, "manual": 80, "sop": 75,
              "regional_memo": 70, "guideline": 70, "grievance_policy": 80, "rate_table": 65, "labour_rates": 70,
              "garage_register": 60, "bulletin": 55, "transcript": 40, "email": 40, "letter": 50,
              "field_note": 50, "chat": 50, "recording": 50, "siu": 60, "faq": 20, "brochure": 10,
@@ -451,6 +451,8 @@ def context_label(doc):
     or "field note" can find text that never says so itself (contextual retrieval). Circulars, bulletins, wordings and
     sheets already carry their own title."""
     m = TYPED_FOLDER.match(doc.path)
+    if m and m.group(1).lower().startswith("upload"):
+        return ""
     if not m or doc.doc_type in ("circular", "bulletin", "wording", "regional_memo", "other_insurer", "archive", "email", "it_export"):
         return ""
     label = m.group(1).replace("_", " ").lower()
@@ -522,6 +524,8 @@ def load(data_dir):
         if ext in (".pdf",) and not text.strip() and readable:
             readable, notes = False, notes + ["no text"]
         info = classify(rel, text)
+        if rel.startswith("90_Uploaded/") and info["doc_type"] == "other":
+            info["doc_type"] = "uploaded"     # added by an admin from the console: trusted, but below wordings and circulars
         doc = Doc(file=name, path=rel, text=text, readable=readable, reader=reader, notes=notes, tables=tables,
                   sheets=sheets, **{k: info[k] for k in ("doc_type", "version", "effective_from", "effective_to",
                                                          "status", "region", "title")})

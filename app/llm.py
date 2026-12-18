@@ -21,10 +21,14 @@ def chain():
 
 
 def available():
+    if providers.MODELS_OFF.get():
+        return False
     return any(providers.status(p)["ready"] for p in chain())
 
 
 def complete(system, user, max_tokens=900):
+    if providers.MODELS_OFF.get():      # scorecard "without AI": no model, and no cached model answer either
+        return None
     key = hashlib.sha256((system + "\n" + user).encode()).hexdigest()[:24]
     if key in _cache:
         return _cache[key]

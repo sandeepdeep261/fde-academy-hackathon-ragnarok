@@ -44,7 +44,7 @@ flowchart LR
 | Rules | `app/kb.py` | Reads the numbers out of the documents: Schedule A/B per wording version, F1 limits, C4A caps, the rate-card addendum, SOP approval limits as varied by circulars and memos, relief circulars, the photo-assessment chain, garage events, towing with endorsements, labour rates |
 | Claim maths | `app/claims.py` | Clause C8 in code: depreciation by material and vehicle age, Nil Depreciation with the two-claim limit, consumables and their cap, exception E4, constructive total loss, deductibles. Read-only database, masking |
 | Retrieval | `app/retrieval.py` | Metadata filter → BM25 with a domain glossary, fused by RRF with bge-small embeddings (weight 0.5) → bge-reranker-base cross-encoder blended with authority and status → one copy of each clause across versions → cross-reference following (endorsements, cited sections, SOP references) |
-| Providers | `app/providers.py`, `app/config/providers.json` | One ordered chain per capability (LLM, OCR, speech to text, text to speech) with primary/fallback roles, a circuit breaker, health and a test call; open-source local engines are the last link of every chain |
+| AI registry | `app/providers.py`, `app/config/ai.json` | Integrations (OpenRouter, Groq, OpenAI, Anthropic, DeepSeek, Gemini, Mistral, Together, xAI, self-hosted Ollama, or any custom OpenAI-compatible endpoint) and, per capability (LLM, OCR, speech to text, text to speech), a pipeline of primary, secondary and tertiary slots with a circuit breaker; open-source engines on our own server close every pipeline |
 | Admin console | `app/static/admin.html`, `/admin/api/*`, `app/tracing.py` | Providers, request traces, data room, retrieval lab, evaluation (below) |
 | Answering | `app/app.py`, `app/llm.py` | Safety, routing, handlers, the model chain with a disk cache, `/ask`, `/health`, `/transcribe`, voice page |
 
@@ -68,17 +68,15 @@ flowchart LR
 
 ### Admin console (`/admin`)
 
-An operator's view of the assistant, for the claims IT team that would run it:
+A light, product-style console for the team that would run the assistant. Viewing is open; every change needs `ADMIN_TOKEN`, so the public URL is safe.
 
-- **Providers**: every AI capability as an ordered chain. Reorder, switch a provider between primary and fallback, turn it off, or run a test call and see its latency. Defaults: LLM Groq gpt-oss-120b → gpt-oss-20b → OpenRouter → Gemini → local Ollama; OCR vision model → PaddleOCR → Tesseract; speech to text Groq Whisper → faster-whisper → browser; text to speech Groq → Kokoro-82M → browser. Keys are read from environment variables and never shown.
-- **API keys**: paste a provider's key (Groq, OpenRouter, Gemini, or any new one) and it is used at once; no redeploy. Keys are write-only: the console shows only whether each is set and whether it came from the console or the host's environment, never a value. They are kept in a server-side file readable only by the server's user, outside the image, so a rebuild keeps them. `ADMIN_TOKEN` itself can only be set on the host.
-- **Add a provider**: any OpenAI-compatible endpoint (Mistral, Together, DeepSeek, a self-hosted vLLM, a vision or speech model) joins its chain as the last fallback, with its own key name.
-- **Traces**: for each question, the route it took, every provider tried (and which fell over), the answer and its sources.
-- **Data room**: every file with the reader that read it, its type, status, version, dates and region, and its chunks.
+- **Overview**: documents and chunks indexed, integrations connected, which provider answers each job right now, and the scorecard with and without AI.
+- **Integrations**: the AI services the assistant may call: OpenRouter, Groq, OpenAI, Anthropic Claude, DeepSeek, Gemini, Mistral, Together, xAI and a self-hosted Ollama, plus any custom OpenAI-compatible endpoint. Save a key (write-only: never shown again, only whether it is set and where from) and it is used at once; **Fetch models** asks the service which models it offers.
+- **AI pipelines**: per job (language model, OCR, speech to text, text to speech) choose primary, secondary and tertiary services and models; then the open-source engines on our own server take over: Qwen2.5 1.5B through Ollama for answers, PaddleOCR models (RapidOCR) and Tesseract for reading, faster-whisper for listening, Kokoro-82M for speaking. Last of all, the rules engine and an extractive answer, which need no model. Each provider has a Test button, call and failure counts and a circuit breaker.
+- **Data room**: every file with the reader that read it, its type, status, version, dates and region, and its chunks. **Upload** a PDF, Word, Excel, CSV, Markdown, image or audio file and it is read, classified and searchable in about a minute, with no redeploy.
 - **Retrieval lab**: one question through keyword search, hybrid search and the full pipeline side by side.
-- **Evaluation**: the retrieval measurements and the scorecard, with a button that runs the kit's scorer (`tools/score.py`, 53 questions) through the same code as `/ask`.
-
-The console is open, so judges can use it, but it shows everything as a claims executive would: phone numbers and emails masked, Aadhaar to the last 4 digits, the SIU file's text withheld, passwords withheld, and the retrieval lab cannot search as a manager. Test calls and scorer runs are rate-limited because they use model quota. Only changing provider settings needs `ADMIN_TOKEN`, so a visitor cannot switch the live models off.
+- **Traces**: for each question, the route it took, every provider tried (and which fell over), the answer and its sources.
+- **Evaluation**: the kit's scorer run with the AI pipeline on and with it off, side by side and scenario by scenario, plus the retrieval measurements.
 
 ## Run it on your laptop
 

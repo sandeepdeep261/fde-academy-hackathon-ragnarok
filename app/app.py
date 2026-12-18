@@ -907,12 +907,41 @@ def tts(req: Speak):
 
 # ================================================================ admin API (the console lives at /admin)
 def _admin(token):
-    """Every admin call that shows data or costs quota needs ADMIN_TOKEN. Traces hold other users' answers
-    (a manager's unmasked phone numbers), and the data room holds restricted files (SIU), so none of it is
-    public. With no ADMIN_TOKEN set, the console shows only provider status and the evaluation."""
+    """Only changing provider settings needs ADMIN_TOKEN, so a visitor cannot switch the live assistant's models off."""
     want = os.environ.get("ADMIN_TOKEN", "")
     if not want or not hmac.compare_digest(token or "", want):
-        raise HTTPException(status_code=403, detail="admin token required")
+        raise HTTPException(status_code=403, detail="admin token required to change settings")
+
+
+def _is_admin(token):
+    want = os.environ.get("ADMIN_TOKEN", "")
+    return bool(want) and hmac.compare_digest(token or "", want)
+
+
+RESTRICTED = re.compile(r"SIU", re.I)   # files shown only to Claims Managers (Manual 10.3)
+
+
+def _public(x):
+    """The open console shows everything as a claims executive would see it: phones and emails masked,
+    Aadhaar to the last 4, passwords withheld. Applied to every string in a trace or a chunk."""
+    if isinstance(x, str):
+        return redact_secrets(cl.scrub(x, "claims_executive"))
+    if isinstance(x, list):
+        return [_public(v) for v in x]
+    if isinstance(x, dict):
+        return {k: _public(v) for k, v in x.items()}
+    return x
+
+
+_cooldown = {}
+
+
+def _throttle(key, seconds):
+    """Open actions that use model quota (provider tests, scorer runs) are limited, so the URL can stay public."""
+    now = time.time()
+    if now - _cooldown.get(key, 0) < seconds:
+        raise HTTPException(status_code=429, detail=f"please wait {int(seconds - (now - _cooldown[key]))} s before running this again")
+    _cooldown[key] = now
 
 
 @app.get("/admin/api/providers")
@@ -941,7 +970,8 @@ def admin_reset_providers(x_admin_token: str = Header(default="")):
 @app.post("/admin/api/providers/{pid}/test")
 def admin_test_provider(pid: str, x_admin_token: str = Header(default="")):
     """Runs one provider on a tiny fixed input; reports ok, latency and any error."""
-    _admin(x_admin_token)
+    if not _is_admin(x_admin_token):
+        _throttle("test:" + pid, 30)
     import time as _t
     p = providers.get(pid)
     if not p:
@@ -963,24 +993,22 @@ def admin_test_provider(pid: str, x_admin_token: str = Header(default="")):
 
 @app.get("/admin/api/traces")
 def admin_traces(n: int = 50, x_admin_token: str = Header(default="")):
-    _admin(x_admin_token)
-    return [{k: t[k] for k in ("id", "at", "question", "user", "total_ms")} | {"value": t["response"].get("value"),
+    rows = [{k: t[k] for k in ("id", "at", "question", "user", "total_ms")} | {"value": t["response"].get("value"),
             "refused": t["response"].get("refused")} for t in tracing.recent(n)]
+    return rows if _is_admin(x_admin_token) else _public(rows)
 
 
 @app.get("/admin/api/traces/{tid}")
 def admin_trace(tid: int, x_admin_token: str = Header(default="")):
-    _admin(x_admin_token)
     t = tracing.by_id(tid)
     if not t:
         raise HTTPException(status_code=404, detail="trace expired or unknown")
-    return t
+    return t if _is_admin(x_admin_token) else _public(t)
 
 
 @app.get("/admin/api/documents")
 def admin_documents(x_admin_token: str = Header(default="")):
     """The data room: every file, how it was read, what it was classified as, and how many chunks it became."""
-    _admin(x_admin_token)
     counts = {}
     for c in CHUNKS:
         counts[c.file] = counts.get(c.file, 0) + 1
@@ -992,21 +1020,28 @@ def admin_documents(x_admin_token: str = Header(default="")):
 
 @app.get("/admin/api/chunks")
 def admin_chunks(file: str, x_admin_token: str = Header(default="")):
-    _admin(x_admin_token)
+    admin = _is_admin(x_admin_token)
+    if RESTRICTED.search(file) and not admin:
+        return [{"id": "-", "locator": "restricted", "status": "restricted", "version": None, "effective_from": None,
+                 "authority": None, "text": "Restricted to Claims Managers (Manual 10.3): text not shown in the open console."}]
     return [{"id": c.id, "locator": c.locator, "status": c.status, "version": c.version, "effective_from": c.effective_from,
-             "authority": c.authority, "text": redact_secrets(c.text[:1200])} for c in CHUNKS if c.file == file][:300]
+             "authority": c.authority, "text": (redact_secrets if admin else _public)(c.text[:1200])}
+            for c in CHUNKS if c.file == file][:300]
 
 
 @app.get("/admin/api/search")
 def admin_search(q: str, role: str = "claims_executive", mode: str = "full", k: int = 8, x_admin_token: str = Header(default="")):
     """Retrieval lab: one query, one retrieval stage, with the metadata of every hit."""
-    _admin(x_admin_token)
+    admin = _is_admin(x_admin_token)
+    if role == "claims_manager" and not admin:
+        role = "claims_executive"   # the open lab searches as an executive: no SIU material
     if mode not in ("bm25", "no_rerank", "full"):
         raise HTTPException(status_code=400, detail="mode is bm25, no_rerank or full")
     hits = R.search(q, role, None, k=k, mode=mode)
     return {"query": q, "mode": mode, "other_insurer_terms": R.other_insurer_only(q), "absent_terms": R.absent_terms(q),
             "hits": [{"file": c.file, "locator": c.locator, "type": c.doc_type, "status": c.status, "version": c.version,
-                      "effective_from": c.effective_from, "authority": c.authority, "text": redact_secrets(c.text[:500])} for c in hits]}
+                      "effective_from": c.effective_from, "authority": c.authority,
+                      "text": (redact_secrets if admin else _public)(c.text[:500])} for c in hits]}
 
 
 @app.get("/admin/api/evaluation")
@@ -1026,8 +1061,9 @@ _score_lock = threading.Lock()
 @app.post("/admin/api/score")
 def admin_score(x_admin_token: str = Header(default="")):
     """Runs the kit's scorer in-process: the 53 scenario questions through the same code as /ask, scored by
-    tools/score.py against scenarios/key.jsonl. Needs the admin token, because a run uses model quota."""
-    _admin(x_admin_token)
+    tools/score.py against scenarios/key.jsonl. Open to everyone, limited to one run every 5 minutes because a run uses model quota."""
+    if not _is_admin(x_admin_token):
+        _throttle("score", 300)
     if not _score_lock.acquire(blocking=False):
         raise HTTPException(status_code=409, detail="a scoring run is already in progress")
     try:

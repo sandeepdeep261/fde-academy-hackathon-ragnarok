@@ -27,9 +27,15 @@ SYNONYMS = {  # plain words and Hinglish mapped to the words the documents use
     "ncb": ["bonus", "ncb"], "bonus": ["ncb"], "slab": ["slab", "reduced"], "photos": ["photographs", "photo"],
     "photographs": ["photo", "assessed"], "update": ["update", "interval"], "often": ["every", "interval"],
     "cap": ["limit", "up", "per"], "electric": ["electric", "ev", "battery"], "deductible": ["deductible", "compulsory"],
-    "hospitalisation": ["hospitalisation", "hospital"], "consumables": ["consumables", "c4a"],
+    "consumables": ["consumables", "c4a"],
     "engine": ["engine"], "water": ["water", "flood"], "garage": ["garage", "network"],
 }
+
+
+# words that appear in almost any question to a claims desk and say nothing about which rule is wanted
+GENERIC = set("lanesure policy policies claim claims customer customers insurer insurance company please tell about "
+              "regarding wording version current currently today after before within while where whom whose between".split())
+DOC_OF = {"sop": "sop", "manual": "manual", "circular": "circular"}
 
 
 def tokens(text):
@@ -58,6 +64,21 @@ class Retriever:
             except Exception as e:
                 print("embeddings off:", type(e).__name__)
         self.by_loc = {(c.file, c.locator.lower()): c for c in chunks}
+        # words LaneSure's own documents use (other insurers', drafts and archives do not count)
+        self.vocab = {t for c, toks in zip(chunks, self.docs_tokens) if c.status not in EXCLUDE for t in toks}
+        self.other_vocab = {t for c, toks in zip(chunks, self.docs_tokens) if c.status == "not_lanesure" for t in toks}
+
+    def other_insurer_only(self, query):
+        """Content words that only another insurer's papers use. A question built on such a word is about a rule
+        LaneSure's data does not hold (scenario F4: the one document that has it belongs to someone else)."""
+        return [t for t in dict.fromkeys(tokens(query))
+                if len(t) >= 5 and t not in GENERIC and t in self.other_vocab and t not in self.vocab
+                and not any(x in self.vocab for x in SYNONYMS.get(t, []) if x != t)]
+
+    def absent_terms(self, query):
+        """Content words that no document uses at all. A soft hint for the model, not a decision: ordinary verbs land here too."""
+        return [t for t in dict.fromkeys(tokens(query))
+                if len(t) >= 5 and t not in GENERIC and t not in self.vocab and t not in self.other_vocab]
 
     def allowed(self, c, role, version=None):
         if c.status in EXCLUDE:
@@ -112,6 +133,10 @@ class Retriever:
                         push(e)
             for ref in re.findall(r"(?:section|definition) (\d+\.\d+)", c.text):
                 push(self.by_loc.get((c.file, f"section {ref}")))
+            for doc, ref in re.findall(r"\b(SOP|Manual) section (\d+(?:\.\d+)?)", c.text):   # a reference into another document
+                for e in self.chunks:
+                    if e.doc_type == DOC_OF[doc.lower()] and e.status == "in_force" and e.locator == f"section {ref}":
+                        push(e)
             for ref in re.findall(r"clause ([A-Z]\d{1,2}A?)\b", c.text):
                 push(self.by_loc.get((c.file, f"clause {ref.lower()}")) or self.by_loc.get((c.file, f"clause {ref}".lower())))
         return out[:14]

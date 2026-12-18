@@ -370,6 +370,8 @@ CLAUSE = re.compile(r"^\s{0,3}([A-Z]{1,2}\d{1,2}[A-Z]?|\d{1,2}\.\d{1,2}|[RSNKP]\
 def chunk_clauses(text, prefix="clause"):
     """Cut a wording, manual or policy into its numbered clauses and its schedules/annexures."""
     out, cur, head = [], None, None
+    # Some PDFs put a clause number alone on its line ("7.3" then the text): join it to the text line.
+    text = re.sub(r"(?m)^[ \t]{0,3}((?:[A-Z]{1,2}\d{1,2}[A-Z]?|\d{1,2}\.\d{1,2}))[ \t]*\n[ \t]*(?=[A-Z\"'(₹])", r"\1 ", text)
     for raw in text.splitlines():
         line = raw.rstrip()
         if not line.strip() or line.strip().startswith(("Fictional document", "LaneSure General Insurance Limited ")) \
@@ -386,7 +388,8 @@ def chunk_clauses(text, prefix="clause"):
             head = s
             cur = (loc, [s]) if loc else None
             continue
-        if m and not re.match(r"^\d{1,2}\.\d{1,2}\s+(am|pm)", s, re.I):
+        in_annexure = bool(head) and head.startswith("Annexure") and "." in m.group(1) if m else False   # a table row, not a clause
+        if m and not in_annexure and not re.match(r"^\d{1,2}\.\d{1,2}\s+(am|pm)", s, re.I):
             if cur:
                 out.append(cur)
             cid = m.group(1)

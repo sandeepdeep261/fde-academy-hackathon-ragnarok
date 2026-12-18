@@ -723,6 +723,11 @@ Reply with JSON only: {"answer": "...", "value": ..., "cite": [n, ...]}"""
 def doc_answer(q, user, conv):
     start, why = doc_context(q, user, conv)
     version = K.governing(start)["version"] if start and start != "forbidden" else None
+    foreign = R.other_insurer_only(q)
+    if foreign:
+        tracing.event("not_found", reason="only another insurer's papers use: " + ", ".join(foreign))
+        return reply("LaneSure's data has no such rule. The only document that covers this (" + ", ".join(foreign) +
+                     ") belongs to another insurer, and its terms are not LaneSure's.", "not_found", [], role=user.role)
     hits = R.search(q, user.role, version, k=8)
     other = [c for c in R.search(q, user.role, version, k=3, include_other_insurers=True) if c.status == "not_lanesure"]
     ctx = []
@@ -734,6 +739,9 @@ def doc_answer(q, user, conv):
         facts += f" Context: {why}; the governing wording is version {version[1:]}."
     if other:
         facts += " Note: a document of another insurer (" + other[0].file + ") also matched; it is not LaneSure's rule."
+    absent = R.absent_terms(q)
+    if absent:
+        facts += " Hint: no LaneSure document contains the word(s) " + ", ".join(absent) + ". Ordinary verbs and adverbs appear in this list too: ignore those. Only if the question hinges on a subject word listed here is the rule not in the data."
     out = llm.complete_json(SYSTEM, f"{facts}\n\nQUESTION: {q}\n\nCONTEXT:\n" + "\n\n".join(ctx))
     if not out:
         top = hits[0] if hits else None

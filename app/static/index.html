@@ -2,177 +2,227 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>LaneSure claims desk</title>
 <style>
-  :root { --ink:#16202c; --muted:#5f6b7a; --line:#e3e8ef; --accent:#0b5cad; --accent2:#0e7c86; --bg:#f3f6fa; --card:#fff;
-          --soft:#eaf2fc; --ok:#0f7a4f; --oksoft:#e6f5ee; --bad:#b3261e; --badsoft:#fdeceb; }
+  :root { --ink:#16202c; --muted:#667385; --line:#e3e8ef; --accent:#0b5cad; --accent2:#0e7c86; --bg:#f6f8fb; --card:#fff;
+          --soft:#eaf2fc; --ok:#0f7a4f; --oksoft:#e6f5ee; --bad:#b3261e; --badsoft:#fdeceb; --user:#0b5cad; --usertx:#fff; }
   @media (prefers-color-scheme: dark) {
-    :root { --ink:#e8edf3; --muted:#9aa7b6; --line:#2a3442; --accent:#5aa2f0; --accent2:#4fc3cc; --bg:#0f151d; --card:#161e29;
-            --soft:#1b2a3d; --ok:#5fd3a0; --oksoft:#14302a; --bad:#ff8a80; --badsoft:#3a1c1c; }
+    :root { --ink:#e8edf3; --muted:#9aa7b6; --line:#273140; --accent:#5aa2f0; --accent2:#4fc3cc; --bg:#0f151d; --card:#161e29;
+            --soft:#1b2a3d; --ok:#5fd3a0; --oksoft:#14302a; --bad:#ff8a80; --badsoft:#3a1c1c; --user:#1f4f86; --usertx:#fff; }
   }
   * { box-sizing:border-box; }
-  body { margin:0; font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg); }
-  header { background:linear-gradient(120deg,#0b3d75,#0b5cad 55%,#0e7c86); color:#fff; }
-  .bar { max-width:880px; margin:0 auto; padding:14px 20px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
-  .brand { display:flex; align-items:center; gap:10px; font-weight:650; letter-spacing:.2px; }
-  .logo { width:32px; height:32px; border-radius:9px; background:rgba(255,255,255,.16); display:grid; place-items:center; font-weight:700; }
-  nav a { color:#fff; opacity:.85; text-decoration:none; margin-left:16px; font-size:14px; }
+  html, body { height:100%; }
+  body { margin:0; font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg);
+         display:flex; flex-direction:column; }
+  button { font:inherit; }
+  /* top bar */
+  header { position:sticky; top:0; z-index:20; background:linear-gradient(120deg,#0b3d75,#0b5cad 55%,#0e7c86); color:#fff; }
+  .bar { max-width:1180px; margin:0 auto; padding:10px 18px; display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:650; white-space:nowrap; }
+  .logo { width:30px; height:30px; border-radius:9px; background:rgba(255,255,255,.18); display:grid; place-items:center; font-weight:700; font-size:13px; }
+  .who { display:flex; align-items:center; gap:8px; margin-left:auto; }
+  .seg { display:flex; background:rgba(255,255,255,.14); border-radius:10px; padding:3px; }
+  .seg button { border:0; background:none; color:#fff; opacity:.82; padding:5px 11px; border-radius:8px; cursor:pointer; font-size:13.5px; font-weight:550; white-space:nowrap; }
+  .seg button.on { background:#fff; color:#0b3d75; opacity:1; }
+  .uid { display:flex; align-items:center; gap:6px; font-size:12.5px; opacity:.95; }
+  .uid input { font:inherit; font-size:13px; padding:4px 8px; width:104px; border:0; border-radius:8px; background:rgba(255,255,255,.18); color:#fff; outline:none; }
+  .uid input:focus { background:rgba(255,255,255,.28); }
+  nav { display:flex; gap:14px; }
+  nav a { color:#fff; opacity:.85; text-decoration:none; font-size:13.5px; white-space:nowrap; }
   nav a:hover { opacity:1; text-decoration:underline; }
-  .hero { max-width:880px; margin:0 auto; padding:18px 20px 64px; }
-  .hero h1 { margin:0 0 6px; font-size:28px; line-height:1.2; }
-  .hero p { margin:0; opacity:.85; max-width:620px; }
-  main { max-width:880px; margin:-44px auto 40px; padding:0 20px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px; margin-bottom:16px;
-          box-shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px rgba(16,24,40,.06); }
-  .lbl { font-size:12px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); font-weight:600; margin-bottom:8px; }
-  .roles { display:flex; gap:8px; flex-wrap:wrap; }
-  .role { flex:1 1 180px; text-align:left; border:1.5px solid var(--line); background:var(--card); color:var(--ink); border-radius:12px;
-          padding:10px 12px; cursor:pointer; font:inherit; transition:.15s; }
-  .role b { display:block; font-size:15px; } .role span { font-size:12.5px; color:var(--muted); }
-  .role:hover { border-color:var(--accent); }
-  .role.on { border-color:var(--accent); background:var(--soft); box-shadow:0 0 0 3px rgba(11,92,173,.12); }
-  .uid { display:flex; align-items:center; gap:8px; margin-top:10px; font-size:13px; color:var(--muted); }
-  .uid input { font:inherit; font-size:13px; padding:5px 8px; width:120px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--ink); }
-  .ask { margin-top:16px; position:relative; }
-  textarea { width:100%; min-height:84px; resize:vertical; font:inherit; font-size:16.5px; padding:14px 16px; border:1.5px solid var(--line);
-             border-radius:14px; background:var(--card); color:var(--ink); outline:none; transition:.15s; }
-  textarea:focus { border-color:var(--accent); box-shadow:0 0 0 4px rgba(11,92,173,.12); }
-  .chips { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
-  .chip { font:inherit; font-size:13px; border:1px solid var(--line); background:var(--bg); color:var(--ink); border-radius:999px;
-          padding:5px 12px; cursor:pointer; } .chip:hover { border-color:var(--accent); color:var(--accent); }
-  .actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:14px; }
-  button.primary, button.ghost { font:inherit; font-weight:600; padding:10px 20px; border-radius:12px; cursor:pointer; border:1.5px solid var(--accent); }
-  button.primary { background:var(--accent); color:#fff; } button.primary:hover { filter:brightness(1.08); }
-  button.ghost { background:var(--card); color:var(--accent); }
-  button.rec { background:var(--bad); border-color:var(--bad); color:#fff; animation:pulse 1.2s infinite; }
-  @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(179,38,30,.45)} 70%{box-shadow:0 0 0 12px rgba(179,38,30,0)} 100%{box-shadow:0 0 0 0 rgba(179,38,30,0)} }
-  .toggle { display:flex; align-items:center; gap:6px; font-size:14px; color:var(--muted); margin-left:auto; cursor:pointer; }
-  .kbd { font-size:12px; color:var(--muted); }
-  #status { min-height:20px; margin-top:10px; font-size:13.5px; color:var(--muted); display:flex; align-items:center; gap:8px; }
-  .spin { width:14px; height:14px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%; animation:sp .8s linear infinite; }
-  @keyframes sp { to { transform:rotate(360deg) } }
-  #out { border-left:4px solid var(--accent); }
-  #out.declined { border-left-color:var(--bad); }
-  .q-echo { font-size:13px; color:var(--muted); margin-bottom:10px; }
-  .value { display:inline-block; margin-bottom:12px; padding:6px 14px; border-radius:10px; background:var(--oksoft); color:var(--ok);
-           font-weight:700; font-size:20px; }
-  .value.refused { background:var(--badsoft); color:var(--bad); font-size:15px; }
-  .answer { font-size:16px; }
-  .answer .lead { font-size:18.5px; line-height:1.5; font-weight:550; margin:0 0 12px; }
-  .answer ul.pts { margin:0; padding:0; list-style:none; }
-  .answer ul.pts li { position:relative; padding:6px 0 6px 20px; border-top:1px solid var(--line); color:var(--ink); }
-  .answer ul.pts li:first-child { border-top:0; }
-  .answer ul.pts li::before { content:""; position:absolute; left:4px; top:15px; width:6px; height:6px; border-radius:50%; background:var(--accent2); }
-  .calc { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13.5px; background:var(--bg); border:1px solid var(--line);
-          border-radius:10px; padding:10px 12px; margin:0 0 12px; display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; }
-  .calc .t { white-space:nowrap; } .calc .op { color:var(--muted); } .calc .eq { font-weight:700; color:var(--ok); }
-  table.parts { width:100%; border-collapse:collapse; font-size:14px; margin:0 0 12px; }
-  table.parts th { text-align:left; font-size:11.5px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); font-weight:600; padding:6px 8px; border-bottom:1px solid var(--line); }
-  table.parts th.n { text-align:right; }
-  table.parts td { padding:7px 8px; border-bottom:1px solid var(--line); } table.parts td.n { text-align:right; font-variant-numeric:tabular-nums; }
-  details.more { margin-top:4px; } details.more summary { cursor:pointer; color:var(--accent); font-size:14px; font-weight:600; padding:4px 0; }
-  ul.src li .doc { font-weight:600; } ul.src li .cl { color:var(--muted); }
-  .srcwrap { margin-top:16px; padding-top:14px; border-top:1px dashed var(--line); }
-  ul.src { list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:8px; }
-  ul.src li { font-size:13px; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:5px 10px; }
-  ul.src li::before { content:"📄 "; }
-  ul.src li { line-height:1.4; }
-  footer { max-width:880px; margin:0 auto 32px; padding:0 20px; font-size:12.5px; color:var(--muted); text-align:center; }
-  footer a { color:var(--muted); }
   #role { display:none; }
+  /* thread */
+  #scroll { flex:1; overflow-y:auto; scroll-behavior:smooth; }
+  #thread { max-width:820px; margin:0 auto; padding:26px 18px 30px; }
+  .empty { text-align:center; padding:6vh 0 10px; }
+  .empty .orb { width:54px; height:54px; margin:0 auto 14px; border-radius:16px; background:linear-gradient(135deg,#0b5cad,#0e7c86); color:#fff;
+                display:grid; place-items:center; font-weight:800; box-shadow:0 10px 30px rgba(11,92,173,.3); }
+  .empty h1 { font-size:27px; margin:0 0 6px; letter-spacing:-.01em; }
+  .empty p { color:var(--muted); margin:0 auto 22px; max-width:560px; }
+  #chips { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; text-align:left; }
+  @media (max-width:640px) { #chips { grid-template-columns:1fr; } .uid { display:none; } nav a:not(#adminlink) { display:none; } }
+  .chip { border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:14px; padding:12px 14px; cursor:pointer; text-align:left;
+          font-size:14.5px; transition:.15s; display:flex; gap:10px; align-items:flex-start; }
+  .chip:hover { border-color:var(--accent); box-shadow:0 4px 14px rgba(11,92,173,.1); transform:translateY(-1px); }
+  .chip i { font-style:normal; opacity:.75; }
+  .turn { margin:0 0 22px; animation:rise .28s ease; }
+  @keyframes rise { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+  .me { display:flex; justify-content:flex-end; }
+  .me .bubble { background:var(--user); color:var(--usertx); padding:10px 15px; border-radius:18px 18px 4px 18px; max-width:80%; white-space:pre-wrap; }
+  .me.meta { text-align:right; font-size:12px; color:var(--muted); margin-top:4px; }
+  @media (max-width:1000px) { nav a[href="/docs"] { display:none; } .bar { gap:10px; } }
+  .divider { text-align:center; font-size:12.5px; color:var(--muted); margin:6px 0 20px; }
+  .divider span { background:var(--bg); padding:0 10px; position:relative; }
+  .divider::before { content:""; display:block; border-top:1px dashed var(--line); position:relative; top:11px; }
+  .bot { display:flex; gap:12px; align-items:flex-start; }
+  .av { width:32px; height:32px; flex:none; border-radius:10px; background:linear-gradient(135deg,#0b5cad,#0e7c86); color:#fff; display:grid; place-items:center;
+        font-weight:800; font-size:12px; margin-top:2px; }
+  .msg { flex:1; min-width:0; background:var(--card); border:1px solid var(--line); border-radius:4px 18px 18px 18px; padding:14px 18px 10px;
+         box-shadow:0 1px 2px rgba(16,24,40,.04); }
+  .msg.declined { border-left:3px solid var(--bad); }
+  .thinking { display:flex; align-items:center; gap:10px; color:var(--muted); font-size:14.5px; padding:4px 0 6px; }
+  .dots { display:flex; gap:4px; } .dots i { width:7px; height:7px; border-radius:50%; background:var(--accent); opacity:.35; animation:blink 1.2s infinite; }
+  .dots i:nth-child(2) { animation-delay:.2s; } .dots i:nth-child(3) { animation-delay:.4s; }
+  @keyframes blink { 0%,80%,100% { opacity:.25; transform:scale(.85); } 40% { opacity:1; transform:scale(1); } }
+  .value { display:inline-block; margin:0 0 10px; padding:4px 12px; border-radius:10px; background:var(--oksoft); color:var(--ok); font-weight:700; font-size:19px; }
+  .value.refused { background:var(--badsoft); color:var(--bad); font-size:14.5px; }
+  .answer .lead { font-size:17px; line-height:1.55; margin:0 0 10px; }
+  .answer ul.pts { margin:0; padding:0; list-style:none; }
+  .answer ul.pts li { position:relative; padding:6px 0 6px 18px; border-top:1px solid var(--line); font-size:15px; }
+  .answer ul.pts li:first-child { border-top:0; }
+  .answer ul.pts li::before { content:""; position:absolute; left:3px; top:15px; width:6px; height:6px; border-radius:50%; background:var(--accent2); }
+  .calc { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; background:var(--bg); border:1px solid var(--line);
+          border-radius:10px; padding:9px 12px; margin:0 0 12px; display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; }
+  .calc .t { white-space:nowrap; } .calc .op { color:var(--muted); } .calc .eq { font-weight:700; color:var(--ok); }
+  .tablewrap { overflow-x:auto; margin:0 0 12px; }
+  table.parts { width:100%; border-collapse:collapse; font-size:13.5px; }
+  table.parts th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); font-weight:600; padding:6px 8px; border-bottom:1px solid var(--line); }
+  table.parts th.n { text-align:right; }
+  table.parts td { padding:6px 8px; border-bottom:1px solid var(--line); } table.parts td.n { text-align:right; font-variant-numeric:tabular-nums; }
+  details.more summary { cursor:pointer; color:var(--accent); font-size:14px; font-weight:600; padding:4px 0; list-style:none; }
+  details.more summary::-webkit-details-marker { display:none; }
+  details.more summary::before { content:"▸ "; } details.more[open] summary::before { content:"▾ "; }
+  .srcwrap { margin-top:12px; padding-top:10px; border-top:1px dashed var(--line); }
+  .lbl { font-size:11.5px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); font-weight:600; margin-bottom:6px; }
+  ul.src { list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:6px; }
+  ul.src li { font-size:12.5px; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:4px 9px; line-height:1.4; }
+  ul.src li::before { content:"📄 "; } ul.src li .doc { font-weight:600; } ul.src li .cl { color:var(--muted); }
+  .tools { display:flex; gap:4px; align-items:center; margin-top:8px; color:var(--muted); font-size:12.5px; }
+  .tools button { border:0; background:none; color:var(--muted); cursor:pointer; padding:5px 8px; border-radius:8px; font-size:13px; }
+  .tools button:hover { background:var(--bg); color:var(--ink); }
+  .tools button.on { color:var(--accent); }
+  .tools .time { margin-left:auto; }
+  /* composer */
+  .dock { background:linear-gradient(to top, var(--bg) 70%, transparent); padding:10px 18px calc(14px + env(safe-area-inset-bottom)); }
+  .composer { max-width:820px; margin:0 auto; background:var(--card); border:1.5px solid var(--line); border-radius:22px; padding:8px 8px 8px 16px;
+              display:flex; align-items:flex-end; gap:8px; box-shadow:0 6px 24px rgba(16,24,40,.08); transition:.15s; }
+  .composer:focus-within { border-color:var(--accent); box-shadow:0 0 0 4px rgba(11,92,173,.1), 0 6px 24px rgba(16,24,40,.08); }
+  .composer.listening { border-color:var(--bad); box-shadow:0 0 0 4px rgba(179,38,30,.12); }
+  #q { flex:1; border:0; outline:none; resize:none; background:none; color:var(--ink); font:inherit; font-size:16px; line-height:1.5;
+       padding:8px 0; max-height:200px; min-height:24px; }
+  #q::placeholder { color:var(--muted); }
+  .interim { color:var(--muted); }
+  .cbtn { width:40px; height:40px; flex:none; border-radius:50%; border:0; cursor:pointer; display:grid; place-items:center; transition:.15s; }
+  #mic { background:var(--bg); color:var(--ink); }
+  #mic:hover { background:var(--soft); color:var(--accent); }
+  #mic.rec { background:var(--bad); color:#fff; animation:pulse 1.4s infinite; }
+  @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(179,38,30,.45)} 70%{box-shadow:0 0 0 12px rgba(179,38,30,0)} 100%{box-shadow:0 0 0 0 rgba(179,38,30,0)} }
+  #ask { background:var(--accent); color:#fff; }
+  #ask:disabled { background:var(--line); color:var(--muted); cursor:default; }
+  .wave { display:none; align-items:center; gap:2px; height:24px; margin:0 4px 8px; }
+  .listening .wave { display:flex; }
+  .wave i { width:3px; border-radius:2px; background:var(--bad); height:4px; transition:height .08s; }
+  .rectime { display:none; font-size:12.5px; color:var(--bad); font-variant-numeric:tabular-nums; margin:0 2px 10px; font-weight:600; }
+  .listening .rectime { display:block; }
+  .hint { max-width:820px; margin:7px auto 0; display:flex; gap:14px; align-items:center; font-size:12px; color:var(--muted); padding:0 8px; flex-wrap:wrap; }
+  .hint kbd { font:inherit; font-size:11px; border:1px solid var(--line); border-bottom-width:2px; border-radius:5px; padding:0 5px; background:var(--card); }
+  .toggle { display:flex; align-items:center; gap:6px; margin-left:auto; cursor:pointer; user-select:none; }
+  #status { color:var(--muted); }
+  footer { text-align:center; font-size:11.5px; color:var(--muted); padding:0 18px 8px; }
   /* guided tour */
-  #tourmask { position:fixed; inset:0; z-index:50; pointer-events:none; }
   #tourhole { position:fixed; z-index:51; border-radius:14px; box-shadow:0 0 0 9999px rgba(8,18,32,.62); transition:all .3s ease; pointer-events:none;
               outline:2px solid #7cc4ff; outline-offset:3px; }
   #tourbox { position:fixed; z-index:52; width:340px; max-width:calc(100vw - 24px); background:var(--card); color:var(--ink); border-radius:14px;
              padding:16px 18px 14px; box-shadow:0 12px 40px rgba(0,0,0,.3); transition:top .3s ease, left .3s ease; }
-  #tourbox .step { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.6px; font-weight:600; }
   #tourbox h3 { margin:4px 0 6px; font-size:17px; }
-  #tourbox p { margin:0 0 12px; font-size:14.5px; color:var(--ink); line-height:1.5; }
-  #tourbox .dots { display:flex; gap:5px; margin-bottom:12px; } #tourbox .dots i { width:7px; height:7px; border-radius:50%; background:var(--line); }
-  #tourbox .dots i.on { background:var(--accent); width:18px; border-radius:4px; }
+  #tourbox p { margin:0 0 12px; font-size:14.5px; line-height:1.5; }
+  #tourbox .tdots { display:flex; gap:5px; margin-bottom:12px; } #tourbox .tdots i { width:7px; height:7px; border-radius:50%; background:var(--line); }
+  #tourbox .tdots i.on { background:var(--accent); width:18px; border-radius:4px; }
   #tourbox .btns { display:flex; gap:8px; align-items:center; }
-  #tourbox .btns button { font:inherit; font-size:14px; font-weight:600; padding:7px 14px; border-radius:10px; cursor:pointer; border:1.5px solid var(--accent); }
+  #tourbox .btns button { font-size:14px; font-weight:600; padding:7px 14px; border-radius:10px; cursor:pointer; border:1.5px solid var(--accent); }
   #tourbox .next { background:var(--accent); color:#fff; } #tourbox .back { background:var(--card); color:var(--accent); }
   #tourbox .skip { margin-left:auto; background:none !important; border:0 !important; color:var(--muted); font-weight:500 !important; padding:7px 4px !important; }
-
 </style>
 </head>
 <body>
 <header>
   <div class="bar">
     <div class="brand"><div class="logo">LS</div>LaneSure claims desk</div>
-    <nav><a href="#" id="tourbtn">▶ Take the tour</a><a href="/docs">API docs</a><a href="/admin" id="adminlink">Admin console</a></nav>
-  </div>
-  <div class="hero">
-    <h1>Ask anything about a claim, a policy or a rule</h1>
-    <p>Type or speak. Every answer is worked out from LaneSure's own documents and claims data, and names its source down to the clause.</p>
-  </div>
-</header>
-<main>
-  <div class="card">
-    <div class="lbl">Who is asking</div>
-    <div class="roles" id="roles">
-      <button class="role on" data-role="claims_executive"><b>Claims executive</b><span>Phones and emails masked</span></button>
-      <button class="role" data-role="claims_manager"><b>Claims manager</b><span>Sees everything, incl. SIU</span></button>
-      <button class="role" data-role="customer"><b>Customer</b><span>Only their own claims</span></button>
+    <div class="who">
+      <div class="seg" id="roles">
+        <button class="on" data-role="claims_executive" title="Phones and emails masked">Claims executive</button>
+        <button data-role="claims_manager" title="Sees everything, including SIU">Claims manager</button>
+        <button data-role="customer" title="Only their own claims">Customer</button>
+      </div>
+      <label class="uid">ID <input id="uid" value="ST-003" aria-label="User ID"></label>
     </div>
-    <select id="role">
+    <select id="role" aria-hidden="true">
       <option value="claims_executive">Claims executive</option>
       <option value="claims_manager">Claims manager</option>
       <option value="customer">Customer</option></select>
-    <div class="uid">User ID <input id="uid" value="ST-003"></div>
-
-    <div class="ask">
-      <textarea id="q" placeholder="e.g. Work out the payable amount on claim CL-26-0004501"></textarea>
-    </div>
-    <div class="chips" id="chips"></div>
-    <div class="actions">
-      <button id="ask" class="primary">Ask</button>
-      <button id="mic" class="ghost">🎤 Ask by voice</button>
-      <span class="kbd">or press Enter</span>
-      <label class="toggle"><input type="checkbox" id="speak" checked> Read the answer aloud</label>
-    </div>
-    <div id="status"></div>
+    <nav><a href="#" id="tourbtn">▶ Tour</a><a href="#" id="newchat">＋ New chat</a><a href="/docs">API</a><a href="/admin" id="adminlink">Admin</a></nav>
   </div>
+</header>
 
-  <div class="card" id="out" hidden>
-    <div class="q-echo" id="qecho"></div>
-    <span class="value" id="value" hidden></span>
-    <div class="answer" id="answer"></div>
-    <div class="srcwrap"><div class="lbl">Sources</div><ul class="src" id="sources"></ul></div>
+<div id="scroll"><div id="thread">
+  <div class="empty" id="empty">
+    <div class="orb">LS</div>
+    <h1>How can I help with a claim today?</h1>
+    <p>Ask about a claim, a policy or a rule, by typing or by voice. Every answer is worked out from LaneSure's own documents and claims data, and names its source down to the clause.</p>
+    <div id="chips"></div>
   </div>
-</main>
+</div></div>
+
+<div class="dock">
+  <div class="composer" id="composer">
+    <textarea id="q" rows="1" placeholder="Ask about a claim, a policy or a rule…" aria-label="Your question"></textarea>
+    <div class="wave" id="wave" aria-hidden="true"></div>
+    <span class="rectime" id="rectime">0:00</span>
+    <button class="cbtn" id="mic" title="Dictate (your words appear as you speak)" aria-label="Dictate">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+    <button class="cbtn" id="ask" title="Ask (Enter)" aria-label="Ask" disabled>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+  </div>
+  <div class="hint"><span><kbd>Enter</kbd> to ask · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line · 🎤 dictate, then edit before asking</span><span id="status"></span>
+    <label class="toggle"><input type="checkbox" id="speak"> Read answers aloud</label></div>
+</div>
 <footer>LaneSure General Insurance is fictional; all data is synthetic, made for the RAGnarök hackathon. The assistant never approves, changes or pays a claim.</footer>
+
 <script>
 const $ = id => document.getElementById(id);
-const conv = "web-" + Math.random().toString(36).slice(2, 8);
+let conv = "web-" + Math.random().toString(36).slice(2, 8);
+const ROLE_NAME = {claims_executive:"Claims executive", claims_manager:"Claims manager", customer:"Customer"};
 const EX = {
   claims_executive: ["Work out the payable amount on claim CL-26-0004501", "Who may approve claim CL-26-0003895?",
                      "How many claims are waiting for a Claims Manager?", "Could a customer get cashless repair at G-185 on 20 August 2026?"],
   claims_manager:   ["What is the phone number of the customer on claim CL-26-0004501?", "Up to what estimate can a collision claim be assessed on photographs today?",
-                     "Is there a rupee cap on what Engine Protect pays for water damage?"],
-  customer:         ["What is the status of my claim?", "Tyre pe kitna depreciation katega?", "I have lost my RC book. What can I give instead?"]};
-function drawChips() { $("chips").innerHTML = EX[$("role").value].map(q => `<button class="chip">${q}</button>`).join("");
-  [...$("chips").children].forEach(b => b.onclick = () => { $("q").value = b.textContent; ask(b.textContent); }); }
+                     "Is there a rupee cap on what Engine Protect pays for water damage?", "How many claims are waiting for a Claims Manager?"],
+  customer:         ["What is the status of my claim?", "Tyre pe kitna depreciation katega?", "I have lost my RC book. What can I give instead?",
+                     "How long do I have to report a theft?"]};
+const ICON = ["🧮", "✅", "📋", "🔧"];
+function drawChips() {
+  $("chips").innerHTML = EX[$("role").value].map((q, i) => `<button class="chip"><i>${ICON[i % 4]}</i><span>${q}</span></button>`).join("");
+  [...$("chips").children].forEach(b => b.onclick = () => ask(b.querySelector("span").textContent));
+}
+let lastWho = null;
 $("role").onchange = () => { $("uid").value = {claims_executive:"ST-003", claims_manager:"ST-031", customer:"CU-11971"}[$("role").value]; drawChips(); };
-document.querySelectorAll(".role").forEach(b => b.onclick = () => {
-  document.querySelectorAll(".role").forEach(x => x.classList.toggle("on", x === b));
+document.querySelectorAll("#roles button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#roles button").forEach(x => x.classList.toggle("on", x === b));
   $("role").value = b.dataset.role; $("role").onchange(); });
 drawChips();
-$("q").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask($("q").value); } });
+
+// ---- composer: grows with the text; Enter asks, Shift+Enter adds a line
+const q = $("q");
+function fit() { q.style.height = "auto"; q.style.height = Math.min(q.scrollHeight, 200) + "px"; $("ask").disabled = !q.value.trim(); }
+q.addEventListener("input", fit);
+q.addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+  if (e.key === "Escape" && dict) stopDictation(true);
+});
+$("ask").onclick = send;
+let dictated = false;   // a dictated question is answered aloud too
+function send() { if (dict) stopDictation(false); const t = q.value.trim(); if (!t) return;
+  const v = dictated; dictated = false; q.value = ""; fit(); ask(t, {voice: v}); }
 
 // ---- answer layout: a lead sentence, the working as a table or a sum, the rest as short points
-const esc = t => t.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+const esc = t => String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;");
 const SPLIT = /(?<=[.?!])\s+(?=[A-Z₹(“"])/;
 function renderAnswer(a) {
   let body = a, html = "";
-  // payable working: "Parts: Rear door (metal): ₹12,200 less 10% = ₹10,980; labour ₹3,200; ..."
   const rows = [], PR = /([A-Z][^;:]*?\([^)]*\)):\s*₹([\d,]+) less (\d+)% = ₹([\d,]+);\s*labour ₹([\d,]+)[;.]?/g;
   let m; while ((m = PR.exec(a))) rows.push(m);
   if (rows.length) body = body.replace(/Parts:\s*/, "").replace(PR, "").replace(/\s+\./g, ".");
-  // the sum: "... (clause C8): parts after depreciation ₹25,910 + labour ₹6,800 + ... − voluntary deductible ₹0."
   let calc = null; const CR = /How it was worked out \(([^)]*)\):\s*([^.]*?₹[\d,]+(?:\s*[+−-]\s*[^.+−]*?₹[\d,]+)+)\.\s*/;
   const cm = body.match(CR); if (cm) { calc = cm; body = body.replace(CR, ""); }
   const sents = body.split(SPLIT).map(x => x.trim()).filter(x => x && x !== ".");
@@ -181,85 +231,112 @@ function renderAnswer(a) {
   html += `<p class="lead">${esc(lead)}</p>`;
   if (calc) {
     const terms = calc[2].split(/\s*([+−-])\s*/);
-    let parts = terms.map((t, i) => i % 2 ? `<span class="op">${t}</span>` : `<span class="t">${esc(t)}</span>`).join("");
+    const parts = terms.map((t, i) => i % 2 ? `<span class="op">${t}</span>` : `<span class="t">${esc(t)}</span>`).join("");
     const total = (lead.match(/₹[\d,]+/) || [""])[0];
     html += `<div class="calc">${parts}${total ? `<span class="op">=</span><span class="eq">${total}</span>` : ""}<span class="op" style="margin-left:auto">${esc(calc[1])}</span></div>`;
   }
   if (rows.length) {
-    html += `<table class="parts"><thead><tr><th>Part</th><th class="n">Cost</th><th class="n">Depreciation</th><th class="n">After</th><th class="n">Labour</th></tr></thead><tbody>` +
-      rows.map(r => `<tr><td>${esc(r[1])}</td><td class="n">₹${r[2]}</td><td class="n">${r[3]}%</td><td class="n">₹${r[4]}</td><td class="n">₹${r[5]}</td></tr>`).join("") + `</tbody></table>`;
+    html += `<div class="tablewrap"><table class="parts"><thead><tr><th>Part</th><th class="n">Cost</th><th class="n">Depreciation</th><th class="n">After</th><th class="n">Labour</th></tr></thead><tbody>` +
+      rows.map(r => `<tr><td>${esc(r[1])}</td><td class="n">₹${r[2]}</td><td class="n">${r[3]}%</td><td class="n">₹${r[4]}</td><td class="n">₹${r[5]}</td></tr>`).join("") + `</tbody></table></div>`;
   }
   if (sents.length) {
     const list = `<ul class="pts">${sents.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
-    html += sents.length > 3 ? `<details class="more" open><summary>Details</summary>${list}</details>` : list;
+    html += sents.length > 2 ? `<details class="more"><summary>Details (${sents.length})</summary>${list}</details>` : list;
   }
-  return html;
+  return {html, lead};
 }
-// ---- sources grouped by document: "Policy wording private car v4 · C8, Schedule A"
 function nice(f) {
   if (f.startsWith("database")) return "Claims database";
   return f.replace(/\.(pdf|docx|xlsx|md|csv|png|jpg|wav|mp3)$/i, "").replace(/^\d+_/, "").replace(/_/g, " ");
 }
 function renderSources(list) {
-  if (!list.length) return "<li>none</li>";
   const g = new Map();
   for (const s of list) { const i = s.indexOf(", "); const f = i < 0 ? s : s.slice(0, i), c = i < 0 ? "" : s.slice(i + 2);
     if (!g.has(f)) g.set(f, []); if (c && !g.get(f).includes(c)) g.get(f).push(c); }
-  return [...g].map(([f, cs]) => `<li title="${esc(f)}"><span class="doc">${esc(nice(f.startsWith("database") ? f : f))}</span>${
+  return [...g].map(([f, cs]) => `<li title="${esc(f)}"><span class="doc">${esc(nice(f))}</span>${
     f.startsWith("database") ? `<span class="cl"> · ${esc(f.split(":")[1] || "").trim()}</span>` :
     cs.length ? `<span class="cl"> · ${esc(cs.join(", "))}</span>` : ""}</li>`).join("");
 }
-const busy = t => { $("status").innerHTML = t ? `<span class="spin"></span>${t}` : ""; };
 
-async function ask(text) {
-  if (!text.trim()) return;
-  busy("Looking it up…");
-  let j;
+// ---- the conversation
+const thread = $("thread"), scroller = $("scroll");
+const bottom = () => requestAnimationFrame(() => scroller.scrollTop = scroller.scrollHeight);
+function addTurn(html, cls) { const d = document.createElement("div"); d.className = "turn " + (cls || ""); d.innerHTML = html; thread.appendChild(d); bottom(); return d; }
+let busyNow = false;
+async function ask(text, opts = {}) {
+  text = (text || "").trim(); if (!text || busyNow) return;
+  busyNow = true; $("empty") && $("empty").remove();
+  const role = $("role").value, uid = $("uid").value.trim();
+  const who = role + "|" + uid;
+  if (lastWho && lastWho !== who) addTurn(`<div class="divider"><span>Now asking as ${ROLE_NAME[role]} · ${esc(uid)}</span></div>`);
+  lastWho = who;
+  const mine = addTurn(`<div class="me"><div class="bubble">${esc(text)}</div></div><div class="me meta">${ROLE_NAME[role]} · ${esc(uid)}${opts.voice ? " · 🎤 dictated" : ""}</div>`);
+  const t = addTurn(`<div class="bot"><div class="av">LS</div><div class="msg"><div class="thinking"><span class="dots"><i></i><i></i><i></i></span>Looking it up in the documents and claims data…</div></div></div>`);
+  const t0 = performance.now(); let j;
   try {
     const r = await fetch("/ask", {method:"POST", headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({question:text, user:{id:$("uid").value, role:$("role").value}, conversation_id:conv})});
+      body: JSON.stringify({question:text, user:{id:uid, role}, conversation_id:conv})});
     j = await r.json();
-  } catch (e) { busy(""); $("status").textContent = "Could not reach the assistant. Is the app running?"; return; }
-  $("out").hidden = false;
-  $("answer").innerHTML = renderAnswer(j.answer || "");
-  $("qecho").textContent = "“" + text + "” · asked as " + $("role").selectedOptions[0].textContent.toLowerCase();
-  $("out").classList.toggle("declined", !!j.refused);
-  const v = $("value");
-  v.style.display = (j.value === null || j.value === undefined) && !j.refused ? "none" : "inline-block";
+    if (!r.ok) throw new Error(j.detail ? JSON.stringify(j.detail) : r.status);
+  } catch (e) {
+    t.querySelector(".msg").innerHTML = `<p class="lead">I could not reach the assistant just now. Please try again in a moment.</p>`;
+    busyNow = false; return;
+  }
+  const ms = performance.now() - t0, secs = ms < 1000 ? Math.round(ms) + " ms" : (ms / 1000).toFixed(1) + " s";
+  const {html, lead} = renderAnswer(j.answer || "");
   const inr = typeof j.value === "number" ? "₹" + j.value.toLocaleString("en-IN") : null;
-  v.textContent = j.refused ? "Declined" : (inr && j.answer.includes(inr) ? inr : String(j.value));
-  v.className = "value" + (j.refused ? " refused" : "");
-  $("sources").innerHTML = renderSources(j.sources || []);
-  busy("");
-  $("out").scrollIntoView({behavior:"smooth", block:"nearest"});
-  if ($("speak").checked) speak(j.answer);
+  const showVal = j.refused || (j.value !== null && j.value !== undefined && j.value !== "");
+  const val = j.refused ? "Declined" : (inr && (j.answer || "").includes(inr) ? inr : String(j.value));
+  const msg = t.querySelector(".msg");
+  msg.classList.toggle("declined", !!j.refused);
+  msg.innerHTML = (showVal ? `<span class="value${j.refused ? " refused" : ""}">${esc(val)}</span>` : "") +
+    `<div class="answer">${html}</div>` +
+    ((j.sources || []).length ? `<div class="srcwrap"><div class="lbl">Sources</div><ul class="src">${renderSources(j.sources)}</ul></div>` : "") +
+    `<div class="tools"><button class="listen" title="Read this answer aloud">🔊 Listen</button><button class="copy" title="Copy the answer">⧉ Copy</button><span class="time">answered in ${secs}</span></div>`;
+  const say = (showVal && !j.refused && !lead.includes(val) ? val + ". " : "") + lead;
+  msg.querySelector(".listen").onclick = e => speak(say, e.currentTarget);
+  msg.querySelector(".copy").onclick = e => { navigator.clipboard.writeText(j.answer + "\n\nSources: " + (j.sources || []).join("; ")); e.currentTarget.textContent = "✓ Copied"; };
+  // keep the question and the start of the answer in view, as chat apps do
+  requestAnimationFrame(() => { const top = mine.offsetTop - 12; if (msg.offsetHeight > scroller.clientHeight - 120) scroller.scrollTop = top; else bottom(); });
+  busyNow = false;
+  if ($("speak").checked || opts.voice) speak(say, msg.querySelector(".listen"));
+  return j;
 }
+$("newchat").onclick = e => { e.preventDefault(); conv = "web-" + Math.random().toString(36).slice(2, 8); lastWho = null; stopSpeaking();
+  thread.innerHTML = `<div class="empty" id="empty"><div class="orb">LS</div><h1>How can I help with a claim today?</h1><p>Ask about a claim, a policy or a rule, by typing or by voice. Every answer names its source down to the clause.</p><div id="chips"></div></div>`;
+  drawChips(); q.focus(); };
 
-// Voice out: the server's tts chain (Groq, then Kokoro, as set in /admin); the browser speaks if both fail.
-let player = null;
-async function speak(text) {
-  const say = text.replace(/₹/g, "rupees ");
+// ---- voice out: only the short answer is read, in the background, so the screen never waits for it.
+// Kokoro on our server first; if it is not back within 6 s, the browser's own voice reads it.
+let player = null, speakBtn = null;
+function stopSpeaking() { if (player) { player.pause(); player = null; } if ("speechSynthesis" in window) speechSynthesis.cancel();
+  if (speakBtn) { speakBtn.textContent = "🔊 Listen"; speakBtn.classList.remove("on"); speakBtn = null; } }
+async function speak(text, btn) {
+  if (btn && btn === speakBtn) return stopSpeaking();
+  stopSpeaking(); speakBtn = btn || null;
+  const say = text.replace(/₹\s?([\d,]+)/g, "$1 rupees").replace(/CL-(\d+)-(\d+)/g, "claim $1 $2").slice(0, 400);
+  if (btn) { btn.textContent = "⏳ Preparing voice"; btn.classList.add("on"); }
+  const done = () => { if (speakBtn === btn) stopSpeaking(); };
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 6000);
   try {
-    const r = await fetch("/tts", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({text: say})});
-    if (r.status === 200) {
-      if (player) player.pause();
+    const r = await fetch("/tts", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({text: say}), signal: ctl.signal});
+    clearTimeout(timer);
+    if (r.status === 200 && speakBtn === btn) {
       player = new Audio(URL.createObjectURL(await r.blob()));
-      $("status").textContent = "Speaking (" + (r.headers.get("X-Provider") || "server") + ")";
-      player.onended = () => { $("status").textContent = ""; };
+      player.onended = done; if (btn) btn.textContent = "⏹ Stop";
       return player.play();
     }
   } catch (e) {}
+  if (speakBtn !== btn) return;
   if ("speechSynthesis" in window) {
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(say); u.lang = "en-IN"; speechSynthesis.speak(u);
-  }
+    const u = new SpeechSynthesisUtterance(say); u.lang = "en-IN"; u.onend = done;
+    if (btn) btn.textContent = "⏹ Stop"; speechSynthesis.speak(u);
+  } else done();
 }
-$("ask").onclick = () => ask($("q").value);
 
-// Voice in, in the order set in /admin (Integrations): faster-whisper on our server, then Groq Whisper, then the
-// browser's own recogniser. The browser listens alongside the recording, so if the server is not confident of what
-// it heard, the browser's transcript is used without asking the person to speak again.
-let media = null, chunks = [], rec = null, browserText = "";
+// ---- voice in: dictation. Your words appear in the box as you speak; nothing is sent until you press Enter or Ask.
+// Live text comes from the browser's recogniser. Where a browser has none, the recording goes to our server
+// (faster-whisper, then Groq, as set in /admin) when you stop, and the text is placed in the box to check.
 const DIG = {zero:"0",oh:"0",one:"1",two:"2",three:"3",four:"4",five:"5",six:"6",seven:"7",eight:"8",nine:"9"};
 function spokenIds(t) {
   t = t.replace(/\b(zero|oh|one|two|three|four|five|six|seven|eight|nine)\b/gi, m => DIG[m.toLowerCase()]);
@@ -270,72 +347,100 @@ function spokenIds(t) {
   t = t.replace(/\b(?:l\.?\s*s\.?)[\s.-]*(?:p\.?\s*c\.?)[\s.-]*(\d{2})[\s.-]*(\d{6})\b/gi, "LS-PC-$1-$2");
   return t;
 }
-function makeRecogniser() {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) return null;
-  const s = new SR(); s.lang = "en-IN"; s.interimResults = false; s.continuous = true;
-  return s;
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let dict = null;   // {rec, stream, media, chunks, base, finalText, ctx, raf, t0, tick, cancelled}
+for (let i = 0; i < 18; i++) $("wave").appendChild(document.createElement("i"));
+function status(t) { $("status").textContent = t || ""; }
+$("mic").onclick = () => dict ? stopDictation(false) : startDictation();
+async function startDictation() {
+  stopSpeaking();
+  let stream = null;
+  try { stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true}}); }
+  catch (e) { status("Microphone blocked: allow it in the address bar."); return; }
+  const base = q.value && !/\s$/.test(q.value) ? q.value + " " : q.value;
+  dict = {stream, base, finalText:"", t0:Date.now(), cancelled:false};
+  $("composer").classList.add("listening"); $("mic").classList.add("rec"); $("mic").title = "Stop dictating";
+  q.placeholder = "Listening… speak your question";
+  // level meter
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)(), an = ctx.createAnalyser(); an.fftSize = 64;
+    ctx.createMediaStreamSource(stream).connect(an); const data = new Uint8Array(an.frequencyBinCount), bars = $("wave").children;
+    dict.ctx = ctx;
+    const draw = () => { if (!dict) return; an.getByteFrequencyData(data);
+      for (let i = 0; i < bars.length; i++) bars[i].style.height = (4 + (data[i + 2] || 0) / 255 * 20) + "px";
+      dict.raf = requestAnimationFrame(draw); }; draw();
+  } catch (e) {}
+  dict.tick = setInterval(() => { const s = Math.floor((Date.now() - dict.t0) / 1000); $("rectime").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }, 250);
+  if (SR) {
+    const rec = new SR(); rec.lang = "en-IN"; rec.interimResults = true; rec.continuous = true; dict.rec = rec;
+    rec.onresult = e => {
+      if (!dict) return; let interim = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i]; if (r.isFinal) dict.finalText += r[0].transcript + " "; else interim += r[0].transcript;
+      }
+      q.value = dict.base + spokenIds((dict.finalText + interim).replace(/\s+/g, " ").trimStart()); fit(); q.scrollTop = q.scrollHeight;
+    };
+    rec.onerror = e => { if (e.error === "not-allowed") status("Microphone blocked for speech recognition."); };
+    rec.onend = () => { if (dict && dict.rec === rec) { try { rec.start(); } catch (e) {} } };   // keep listening through pauses
+    try { rec.start(); status("Listening…"); } catch (e) { dict.rec = null; }
+  }
+  if (!dict.rec) {   // no live recogniser in this browser: record for the server
+    dict.media = new MediaRecorder(stream); dict.chunks = [];
+    dict.media.ondataavailable = e => dict && dict.chunks.push(e.data);
+    dict.media.start(); status("Recording… press the mic again when you are done");
+  }
 }
-function browserListen() {
-  const s = makeRecogniser();
-  if (!s) { $("status").textContent = "No speech recogniser available."; return; }
-  s.continuous = false;
-  $("mic").classList.add("rec"); $("status").textContent = "Listening (browser)… please say it again";
-  s.onresult = e => { const t = spokenIds(e.results[0][0].transcript); $("q").value = t; ask(t); };
-  s.onend = () => { $("mic").classList.remove("rec"); };
-  s.start();
+async function stopDictation(cancel) {
+  const d = dict; if (!d) return; dict = null;
+  clearInterval(d.tick); cancelAnimationFrame(d.raf); try { d.ctx && d.ctx.close(); } catch (e) {}
+  $("composer").classList.remove("listening"); $("mic").classList.remove("rec"); $("mic").title = "Dictate (your words appear as you speak)";
+  q.placeholder = "Ask about a claim, a policy or a rule…"; $("rectime").textContent = "0:00";
+  if (d.rec) { d.rec.onend = null; try { d.rec.stop(); } catch (e) {} }
+  if (cancel) { q.value = d.base; fit(); d.stream.getTracks().forEach(t => t.stop()); status(""); return; }
+  if (d.media) {
+    await new Promise(r => { d.media.onstop = r; d.media.stop(); });
+    d.stream.getTracks().forEach(t => t.stop());
+    status("Transcribing on our server…");
+    try {
+      const fd = new FormData(); fd.append("file", new Blob(d.chunks, {type: d.media.mimeType || "audio/webm"}), "q.webm");
+      const j = await (await fetch("/transcribe", {method:"POST", body:fd})).json();
+      if (j.text) { q.value = d.base + j.text; status("Check the text, then press Enter to ask."); }
+      else status("Did not catch that. Try again or type.");
+    } catch (e) { status("Could not transcribe. Please type your question."); }
+  } else {
+    d.stream.getTracks().forEach(t => t.stop());
+    status(q.value.trim() ? "Check the text, then press Enter to ask." : "Did not catch that. Try again or type.");
+  }
+  fit(); q.focus(); q.setSelectionRange(q.value.length, q.value.length);
+  dictated = !!q.value.trim();
 }
-$("mic").onclick = async () => {
-  if (media && media.state === "recording") { media.stop(); try { rec && rec.stop(); } catch (e) {} return; }
-  let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({audio:true}); } catch (e) { return browserListen(); }
-  browserText = ""; rec = makeRecogniser();
-  if (rec) { rec.onresult = e => { browserText = Array.from(e.results).map(r => r[0].transcript).join(" ").trim(); }; rec.onerror = () => {}; try { rec.start(); } catch (e) { rec = null; } }
-  media = new MediaRecorder(stream); chunks = [];
-  media.ondataavailable = e => chunks.push(e.data);
-  media.onstop = async () => {
-    stream.getTracks().forEach(t => t.stop());
-    $("mic").classList.remove("rec"); busy("Transcribing…");
-    const fd = new FormData(); fd.append("file", new Blob(chunks, {type: media.mimeType || "audio/webm"}), "q.webm");
-    let j = {};
-    try { j = await (await fetch("/transcribe", {method:"POST", body:fd})).json(); } catch (e) {}
-    await new Promise(r => setTimeout(r, browserText ? 0 : 700));   // the browser's final result can land just after stop
-    let text = j.text || "", via = j.provider || "";
-    if (!text && browserText) { text = spokenIds(browserText); via = "browser"; }
-    if (!text) { $("status").textContent = "Did not catch that."; return browserListen(); }
-    $("q").value = text; $("status").textContent = `Heard (${via}): ${text}`; ask(text);
-  };
-  media.start(); $("mic").classList.add("rec"); $("status").textContent = "Recording… click again to stop";
-};
 
 // ---- guided tour: spotlights each part of the page; the answer steps run a real question
 const TOUR = [
-  {el:".hero", title:"Welcome to the LaneSure claims desk", text:"This assistant answers questions about claims, policies and rules from LaneSure's own documents and claims database. Every answer names its source. Let's take a 1-minute tour."},
-  {el:"#roles", title:"1. Who is asking", text:"Pick a role. It changes what the assistant may show: executives see phone numbers masked, managers see everything including SIU findings, customers see only their own claims."},
+  {el:"#empty", alt:"#thread", title:"Welcome to the LaneSure claims desk", text:"Ask about claims, policies and rules. Answers come from LaneSure's own documents and claims database, and every answer names its source. A 1-minute tour."},
+  {el:"#roles", title:"1. Who is asking", text:"Pick a role. Executives see phone numbers masked, managers see everything including SIU findings, customers see only their own claims."},
   {el:".uid", title:"2. User ID", text:"Filled in for each role. A customer's ID decides which claims are theirs."},
-  {el:"#q", title:"3. Ask in your own words", text:"Type any question: a claim number, a garage, a city, a rule. Hinglish works too. Press Enter to ask."},
-  {el:"#chips", title:"4. Or try an example", text:"These examples change with the role. One click asks the question."},
-  {el:"#mic", title:"5. Ask by voice", text:"Click, speak your question, click again. Tick 'Read the answer aloud' to hear the reply."},
-  {el:"#out", title:"6. The answer", text:"Let's ask a real one: the payable amount on claim CL-26-0004501.", run:"Work out the payable amount on claim CL-26-0004501", role:"claims_executive"},
-  {el:"#value", title:"7. The short answer", text:"The key value first: an amount, a yes or no, a count or a role. A refused request shows a red 'Declined' instead."},
-  {el:".calc", alt:".answer", title:"8. The working", text:"Money is worked out in code from the policy wording, never guessed by AI: the sum, then the parts table with depreciation for each part."},
-  {el:".srcwrap", title:"9. Sources", text:"Every document and clause the answer used, so anyone can check it."},
-  {el:"#adminlink", title:"10. Admin console", text:"For the operations team: AI providers and fallbacks, a trace of each question, the data room, and a button that runs the official scorer. Personal data there is masked."},
+  {el:"#composer", title:"3. Ask in your own words", text:"Type any question: a claim number, a garage, a city, a rule. Hinglish works too. Enter asks; Shift+Enter starts a new line."},
+  {el:"#mic", title:"4. Dictate", text:"Press the mic and speak: your words appear in the box as you talk. Edit if you like, then press Enter. A dictated question is answered aloud too."},
+  {el:"#chips", title:"5. Or try an example", text:"These change with the role. One click asks the question."},
+  {el:".bot .msg", last:true, title:"6. The answer", text:"Let's ask a real one: the payable amount on claim CL-26-0004501.", run:"Work out the payable amount on claim CL-26-0004501", role:"claims_executive"},
+  {el:".value", last:true, title:"7. The short answer", text:"The key value first: an amount, a yes or no, a count or a role. A refused request shows a red 'Declined' instead."},
+  {el:".calc", last:true, alt:".answer", title:"8. The working", text:"Money is worked out in code from the policy wording, never guessed by AI: the sum, then the parts with depreciation for each."},
+  {el:".srcwrap", last:true, title:"9. Sources", text:"Every document and clause the answer used, so anyone can check it. Listen reads the answer aloud."},
+  {el:"#adminlink", title:"10. Admin cockpit", text:"For the operations team: AI providers and fallbacks, costs, a trace of each question, the data room, and the official scorer."},
 ];
 let ti = -1;
-function tourEl(st) { return document.querySelector(st.el) || (st.alt && document.querySelector(st.alt)); }
-function tourEnd() { ti = -1; ["tourhole","tourbox"].forEach(id => $(id) && $(id).remove()); removeEventListener("resize", tourDraw); try { localStorage.setItem("lsTourDone", "1"); } catch (e) {} }
+function tourEl(st) { const pick = s => { const all = document.querySelectorAll(s); return st.last ? all[all.length - 1] : all[0]; };
+  return pick(st.el) || (st.alt && pick(st.alt)); }
+function tourEnd() { ti = -1; ["tourhole","tourbox"].forEach(id => $(id) && $(id).remove()); try { localStorage.setItem("lsTourDone", "1"); } catch (e) {} }
 async function tourGo(i) {
   if (i < 0) return; if (i >= TOUR.length) return tourEnd();
   ti = i; const st = TOUR[i];
-  if (st.run) {
-    $("speak").checked = false;
-    document.querySelector(`.role[data-role=${st.role}]`).click();
-    $("q").value = st.run; await ask(st.run);
-  }
-  if (!tourEl(st) || tourEl(st).offsetParent === null) return tourGo(i + 1);   // skip parts not on screen
-  tourEl(st).scrollIntoView({behavior:"smooth", block:"center"});
-  setTimeout(tourDraw, 350);
+  if (st.run) { document.querySelector(`#roles button[data-role=${st.role}]`).click(); $("tourbox") && ($("tourbox").style.opacity = .5); await ask(st.run); $("tourbox") && ($("tourbox").style.opacity = 1); }
+  const el = tourEl(st);
+  if (!el || el.offsetParent === null) return tourGo(i + 1);
+  el.scrollIntoView({behavior:"smooth", block:"center"});
+  setTimeout(tourDraw, 380);
 }
 function tourDraw() {
   if (ti < 0) return; const st = TOUR[ti], el = tourEl(st); if (!el) return;
@@ -344,7 +449,7 @@ function tourDraw() {
   if (!box) { box = document.createElement("div"); box.id = "tourbox"; document.body.appendChild(box); }
   const r = el.getBoundingClientRect(), pad = 8;
   Object.assign(hole.style, {top:(r.top - pad) + "px", left:(r.left - pad) + "px", width:(r.width + 2*pad) + "px", height:(r.height + 2*pad) + "px"});
-  box.innerHTML = `<div class="dots">${TOUR.map((_, k) => `<i class="${k === ti ? "on" : ""}"></i>`).join("")}</div>
+  box.innerHTML = `<div class="tdots">${TOUR.map((_, k) => `<i class="${k === ti ? "on" : ""}"></i>`).join("")}</div>
     <h3>${st.title}</h3><p>${st.text}</p>
     <div class="btns">${ti ? '<button class="back">Back</button>' : ""}<button class="next">${ti === TOUR.length - 1 ? "Finish" : "Next"}</button><button class="skip">Skip tour</button></div>`;
   const bw = box.offsetWidth, bh = box.offsetHeight, vw = innerWidth, vh = innerHeight;
@@ -356,11 +461,12 @@ function tourDraw() {
   box.querySelector(".skip").onclick = tourEnd;
   const b = box.querySelector(".back"); if (b) b.onclick = () => tourGo(ti - 1);
 }
-addEventListener("scroll", () => ti >= 0 && tourDraw(), {passive:true});
-addEventListener("resize", tourDraw);
+scroller.addEventListener("scroll", () => ti >= 0 && tourDraw(), {passive:true});
+addEventListener("resize", () => ti >= 0 && tourDraw());
 addEventListener("keydown", e => { if (ti < 0) return; if (e.key === "Escape") tourEnd(); if (e.key === "ArrowRight") tourGo(ti + 1); if (e.key === "ArrowLeft" && ti) tourGo(ti - 1); });
-$("tourbtn").onclick = e => { e.preventDefault(); window.scrollTo(0, 0); tourGo(0); };
+$("tourbtn").onclick = e => { e.preventDefault(); tourGo(0); };
 try { if (!localStorage.getItem("lsTourDone") && !location.hash) setTimeout(() => tourGo(0), 600); } catch (e) {}
+fit(); q.focus();
 </script>
 </body>
 </html>

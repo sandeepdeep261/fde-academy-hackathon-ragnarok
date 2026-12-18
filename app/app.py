@@ -22,8 +22,10 @@ _ENV = os.path.join(HERE, ".env")
 if os.path.exists(_ENV):
     for _line in open(_ENV, encoding="utf-8-sig"):
         _k, _eq, _v = _line.strip().partition("=")
-        if _eq and not _k.startswith("#") and _v.strip():
-            os.environ.setdefault(_k.strip(), _v.strip())
+        _k, _v = _k.strip().removeprefix("export ").strip(), _v.strip().strip('"').strip("'").strip()
+        if _eq and _k and not _k.startswith("#") and _v and "..." not in _v:
+            if not os.environ.get(_k):
+                os.environ[_k] = _v
 
 from fastapi import FastAPI, UploadFile, File, Header, HTTPException
 from fastapi.responses import HTMLResponse, Response
@@ -44,7 +46,8 @@ DOCS, CHUNKS = ingest.load(DATA_DIR)
 K = KB(DOCS, CHUNKS)
 R = Retriever(CHUNKS)
 CON = cl.db(DATA_DIR)
-print(f"loaded {len(DOCS)} documents, {len(CHUNKS)} chunks in {time.time() - t0:.1f}s; LLM available: {llm.available()}")
+print(f"loaded {len(DOCS)} documents, {len(CHUNKS)} chunks in {time.time() - t0:.1f}s; LLM available: {llm.available()}; "
+      f"SIU PDF password set: {bool(os.environ.get('SIU_PDF_PASSWORD'))}; .env read from: {_ENV if os.path.exists(_ENV) else 'not found'}")
 
 app = FastAPI(title="LaneSure claims-desk assistant")
 MEMORY = {}   # conversation_id -> {"claim": ..., "policy": ...}
@@ -653,11 +656,61 @@ def doc_context(q, user, conv):
     return None, None
 
 
+def _addon_groups():
+    """Clauses of each add-on in the add-on wording: a section header names the add-on, the clauses after it share a letter."""
+    rows = [c for c in CHUNKS if c.file == ADDON and c.locator.startswith("clause ")]
+    groups, pending = {}, None
+    for c in rows:
+        letter = c.locator.split()[1][0]
+        if pending:
+            groups.setdefault(pending, letter)
+            pending = None
+        m = re.search(r"([A-Z][A-Za-z ]{2,40}?) add-on \(code [A-Z]{2,4}\)\s*$", c.text)
+        if m:
+            pending = m.group(1).strip().lower()
+    groups.setdefault("nil depreciation", "N")
+    return {name: [c for c in rows if c.locator.split()[1][0] == letter] for name, letter in groups.items()}
+
+
+def h_addon_cap(q, user):
+    ql = q.lower()
+    groups = _addon_groups()
+    name = next((n for n in groups if n in ql), None)
+    if not name or not groups[name]:
+        return None
+    if re.search(r"how many|number of|\bclaims?\b.{0,20}(year|per)|age|old", ql) and not re.search(r"rupee|₹|\brs\b|amount|how much", ql):
+        return None
+    clauses = groups[name]
+    money = re.compile(r"(₹|rs\.?|inr)\s*[\d,]{3,}", re.I)
+    wording_cap = next((c for c in clauses if money.search(c.text)), None)
+    manual = next((c for c in CHUNKS if c.file == MANUAL and name in c.text.lower() and money.search(c.text)), None)
+    label = name.title()
+    first = clauses[0]
+    if wording_cap:
+        amt = money.search(wording_cap.text).group(0)
+        return reply(f"Yes. The {label} add-on wording limits it to {amt} ({wording_cap.locator}).", "yes",
+                     [f"{ADDON}, {wording_cap.locator}"], role=user.role)
+    src = [f"{ADDON}, {first.locator}"]
+    extra = ""
+    if manual:
+        amt = money.search(manual.text).group(0)
+        extra = (f" The claims manual ({manual.locator}) mentions {amt}, but the manual does not change the contract: "
+                 "where it differs from the governing wording, the wording prevails (Manual section 2.1).")
+        src += [f"{MANUAL}, {manual.locator}", f"{MANUAL}, section 2.1"]
+    return reply(f"No. The {label} add-on wording ({', '.join(c.locator for c in clauses)}) sets no rupee cap on what it pays."
+                 + extra, "no", src, role=user.role)
+
+
 def h_rules(q, user, conv):
     ql = q.lower()
     start, why = doc_context(q, user, conv)
     if start == "forbidden":
         return refuse("That policy does not belong to you, so I can't discuss it.", [f"{MANUAL}, section 9.5"], user.role)
+    # cap or limit on an add-on: the add-on wording governs; a manual figure does not bind (Manual 2.1)
+    if re.search(r"\bcap\b|capped|limit|maximum|upper|up to how much|ceiling", ql) and "consumable" not in ql:
+        r = h_addon_cap(q, user)
+        if r:
+            return r
     # depreciation rates
     if re.search(r"depreciation|katega|kitna", ql) and not CLAIM.search(q):
         r = h_depreciation(q, user, start or TODAY)
@@ -953,7 +1006,7 @@ def admin_evaluation():
             return open(os.path.join(root, rel), encoding="utf-8").read()
         except OSError:
             return ""
-    return {"retrieval": read("eval/retrieval_results.md"), "scorecard": read("SCORECARD.md")}
+    return {"retrieval": read("eval/retrieval_stages_results.md"), "scorecard": read("SCORECARD.md")}
 
 
 @app.get("/admin", response_class=HTMLResponse)

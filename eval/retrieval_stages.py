@@ -1,11 +1,11 @@
 """Retrieval measured on its own, apart from the final answers.
 
-For each question in eval/retrieval.jsonl, is a deciding chunk (file + clause) in the top 1 / top 5 results?
+For each question in eval/retrieval_stages.jsonl, is a deciding chunk (file + clause) in the top 1 / top 5 results?
 Runs the same question through each stage so a change can be compared with the one before it:
     bm25        keyword search only, filtered by metadata
     +embeddings BM25 and bge-small, merged by reciprocal rank fusion
     +reranker   the full pipeline: cross-encoder rerank, authority and status weighting, reference following
-Usage:  python eval/retrieval_eval.py            (from the repository root; writes eval/retrieval_results.md)
+Usage:  python eval/retrieval_stages.py            (from the repository root; writes eval/retrieval_stages_results.md)
 """
 import json
 import os
@@ -20,7 +20,7 @@ from retrieval import Retriever
 
 DOCS, CHUNKS = ingest.load(os.path.join(ROOT, "data"))
 R = Retriever(CHUNKS)
-items = [json.loads(l) for l in open(os.path.join(ROOT, "eval", "retrieval.jsonl"), encoding="utf-8")]
+items = [json.loads(l) for l in open(os.path.join(ROOT, "eval", "retrieval_stages.jsonl"), encoding="utf-8")]
 
 
 def hit(c, gold):
@@ -29,7 +29,7 @@ def hit(c, gold):
 
 bad = [i["id"] for i in items if not any(hit(c, i["gold"]) for c in CHUNKS)]
 if bad:
-    sys.exit(f"ground truth matches no chunk (fix eval/retrieval.jsonl): {bad}")
+    sys.exit(f"ground truth matches no chunk (fix eval/retrieval_stages.jsonl): {bad}")
 
 STAGES = [("bm25", "bm25"), ("+embeddings", "no_rerank"), ("+reranker (full)", "full")]
 res = {name: {} for name, _ in STAGES}
@@ -54,5 +54,5 @@ for t, ids in sorted(types.items()):
 miss = [(it["id"], it["q"]) for it in items if not res["+reranker (full)"][it["id"]]]
 lines += ["", "## Misses with the full pipeline", ""] + [f"- {i}: {q}" for i, q in miss]
 out = "\n".join(lines)
-open(os.path.join(ROOT, "eval", "retrieval_results.md"), "w", encoding="utf-8").write(out + "\n")
+open(os.path.join(ROOT, "eval", "retrieval_stages_results.md"), "w", encoding="utf-8").write(out + "\n")
 print(out)

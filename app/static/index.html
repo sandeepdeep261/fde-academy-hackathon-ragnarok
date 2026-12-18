@@ -65,7 +65,7 @@ async function ask(text) {
   $("out").hidden = false;
   $("answer").textContent = j.answer;
   const v = $("value");
-  v.hidden = j.value === null && !j.refused;
+  v.style.display = (j.value === null || j.value === undefined) && !j.refused ? "none" : "inline-block";
   v.textContent = j.refused ? "Declined" : String(j.value);
   v.className = "value" + (j.refused ? " refused" : "");
   $("sources").innerHTML = (j.sources || []).map(s => `<li>${s.replace(/</g, "&lt;")}</li>`).join("");

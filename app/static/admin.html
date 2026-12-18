@@ -49,7 +49,7 @@ pre,.txt{white-space:pre-wrap;background:#0f1824;border:1px solid var(--line);bo
 <select id="lrole"><option>claims_executive</option><option>customer</option><option>claims_manager</option></select><button class="b" onclick="runLab()">Search</button></div>
 <div id="labout" class="grid" style="grid-template-columns:repeat(3,1fr)"></div></div></section>
 
-<section id="eval"><div class="card"><h2>Evaluation</h2><p class="sub">Retrieval is measured apart from answers: is the deciding clause in the top 1 and top 5, by kind of source, and what each stage added. Run <span class="mono">python eval/retrieval_eval.py</span> to refresh.</p>
+<section id="eval"><div class="card"><h2>Evaluation</h2><p class="sub">Retrieval is measured apart from answers: is the deciding clause in the top 1 and top 5, by kind of source, and what each stage added. Run <span class="mono">python eval/retrieval_stages.py</span> to refresh.</p>
 <pre id="evret">Loading...</pre></div><div class="card"><h2>Scenario scorecard</h2><pre id="evscore">Loading...</pre></div></section>
 </main><div id="toast"></div>
 <script>
@@ -107,7 +107,7 @@ async function runLab(){$("labout").innerHTML='<div class="mut">Searching... (th
  r.hits.slice(0,5).map((h,n)=>`<div style="margin:8px 0"><b>${n+1}.</b> <span class="mono">${esc(h.file)}, ${esc(h.locator)}</span> <span class="pill ${h.status==="in_force"?"ok":"warn"}">${esc(h.status)}</span><div class="mut">${esc(h.text.slice(0,200))}</div></div>`).join("")+`</div>`).join("")}
 
 // ---- evaluation
-async function loadEval(){const e=await J("/admin/api/evaluation");$("evret").textContent=e.retrieval||"No results yet. Run: python eval/retrieval_eval.py";$("evscore").textContent=e.scorecard||"No SCORECARD.md yet."}
+async function loadEval(){const e=await J("/admin/api/evaluation");$("evret").textContent=e.retrieval||"No results yet. Run: python eval/retrieval_stages.py";$("evscore").textContent=e.scorecard||"No SCORECARD.md yet."}
 fetch("/health").then(r=>r.json()).then(h=>{$("env").textContent=`${h.documents} documents, ${h.chunks} chunks`});
 show((location.hash||"#providers").slice(1));
 window.addEventListener("hashchange",()=>{const k=location.hash.slice(1);if(TABS.some(([t])=>t===k)&&!$(k).classList.contains("on"))show(k)});

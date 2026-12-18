@@ -1,0 +1,30 @@
+{"id":"R01","q":"Under the current private car wording, how soon after a loss must an own-damage claim be intimated?","role":"claims_executive","gold":[["01_Policy_Wording_Private_Car_v4","clause F1"],["15_Policy_Wording_Private_Car_v5","clause F1"]],"type":"text pdf"}
+{"id":"R02","q":"How many days do I have to tell LaneSure about an accident on a policy bought before October 2026?","role":"customer","version":"v3","gold":[["02_Policy_Wording_Private_Car_v3","clause F1"]],"type":"text pdf"}
+{"id":"R03","q":"Does Nil Depreciation cover the tyres?","role":"claims_executive","gold":[["03_Addon_Covers_Wording",""]],"type":"text pdf"}
+{"id":"R04","q":"What depreciation applies to a fibreglass rear spoiler?","role":"claims_executive","gold":[["05_Surveyor_Guidelines",""],["06_Rate_Tables",""]],"type":"spreadsheet"}
+{"id":"R05","q":"Is the no claim bonus reduced by a slab after a claim, as the FAQ says?","role":"customer","gold":[["Policy_Wording_Private_Car","clause G2"]],"type":"text pdf"}
+{"id":"R06","q":"Mera NCB kitna katega claim ke baad?","role":"customer","gold":[["Policy_Wording_Private_Car","clause G2"]],"type":"text pdf"}
+{"id":"R07","q":"What can I give LaneSure instead of my lost RC book?","role":"customer","gold":[["16_Motor_Claims_Manual","section 3.4"]],"type":"text pdf"}
+{"id":"R08","q":"My registration certificate is with the financier, which document will the desk accept?","role":"claims_executive","gold":[["16_Motor_Claims_Manual","section 3.4"]],"type":"text pdf"}
+{"id":"R09","q":"What is the most LaneSure reimburses for towing after an accident inside Mumbai city?","role":"claims_executive","gold":[["16_Motor_Claims_Manual","section 7.3"]],"type":"text pdf"}
+{"id":"R10","q":"Which cities count as a Metro City?","role":"claims_executive","gold":[["16_Motor_Claims_Manual","section 1.14"]],"type":"text pdf"}
+{"id":"R11","q":"The odometer reads 1,62,400 km. Does the claim need a Claims Manager before assessment?","role":"claims_executive","gold":[["16_Motor_Claims_Manual","section 4.6"]],"type":"text pdf"}
+{"id":"R12","q":"What does a surveyor do with a struck-through reading on the field note?","role":"claims_executive","gold":[["16_Motor_Claims_Manual","section 4.8"]],"type":"text pdf"}
+{"id":"R13","q":"Which document wins when the manual and the policy wording disagree?","role":"claims_executive","gold":[["16_Motor_Claims_Manual","section 2.1"]],"type":"text pdf"}
+{"id":"R14","q":"Do papers from other insurers set LaneSure's rules?","role":"claims_executive","gold":[["16_Motor_Claims_Manual","section 2.7"]],"type":"text pdf"}
+{"id":"R15","q":"Is a tracked change in a draft SOP in force?","role":"claims_executive","gold":[["16_Motor_Claims_Manual","section 2.4"]],"type":"text pdf"}
+{"id":"R16","q":"How often must the claims desk update a customer while a claim is open?","role":"claims_executive","gold":[["04_Claims_Desk_SOP","section 6"]],"type":"word"}
+{"id":"R17","q":"Who may approve a payable amount above the executive limit?","role":"claims_executive","gold":[["04_Claims_Desk_SOP","section 5"],["06_Rate_Tables",""]],"type":"word"}
+{"id":"R18","q":"Can a claims executive give out a customer's full phone number?","role":"claims_executive","gold":[["04_Claims_Desk_SOP",""],["16_Motor_Claims_Manual","section 9"]],"type":"word"}
+{"id":"R19","q":"By when must a complaint be resolved under the grievance policy?","role":"claims_executive","gold":[["14_Grievance_Redressal_Policy",""],["16_Motor_Claims_Manual","section 11"]],"type":"text pdf"}
+{"id":"R20","q":"How many days to intimate a flood claim in the Region West-3 relief circular?","role":"claims_executive","gold":[["Circular_LS-CL-2026-41_scanned",""]],"type":"scan"}
+{"id":"R21","q":"Which circular lowered the executive approval limit for flood claims?","role":"claims_executive","gold":[["Circular_LS-CL-2026-","" ]],"type":"scan"}
+{"id":"R22","q":"Up to what garage estimate can a collision claim be assessed on photographs?","role":"claims_executive","gold":[["Circular_LS-CL-2026-",""],["16_Motor_Claims_Manual","section 4.2"]],"type":"text pdf"}
+{"id":"R23","q":"What depreciation on plastic parts for policies starting on or after 1 January 2027?","role":"claims_executive","gold":[["20_Rate_Card_Addendum_RC-2027-01",""]],"type":"image"}
+{"id":"R24","q":"What time did the loss happen according to the customer's chat message?","role":"claims_executive","gold":[["chat_screenshot_CL-26-0001886",""]],"type":"image"}
+{"id":"R25","q":"What odometer reading did the surveyor write on the field note for claim CL-26-0002811?","role":"claims_executive","gold":[["SV-26-0002811_field_note",""]],"type":"image"}
+{"id":"R26","q":"On which date did the customer complain on the recorded helpline call?","role":"claims_executive","gold":[["helpline_recording_0412",""],["13_Helpline_Call_Transcripts",""]],"type":"audio"}
+{"id":"R27","q":"Who did the policyholder authorise to receive information about claim CL-26-0002846?","role":"claims_executive","gold":[["Authorisation_CL-26-0002846_scan",""]],"type":"scan"}
+{"id":"R28","q":"What labour rate applies for painting a panel at a tier 2 city garage?","role":"claims_executive","gold":[["26_Labour_Rate_Card_2026",""]],"type":"spreadsheet"}
+{"id":"R29","q":"Is Engine Protect subject to a rupee cap for water damage to the engine?","role":"claims_executive","gold":[["03_Addon_Covers_Wording",""]],"type":"text pdf"}
+{"id":"R30","q":"Cap on consumables under the newest wording?","role":"claims_executive","version":"v5","gold":[["15_Policy_Wording_Private_Car_v5","clause C4A"]],"type":"text pdf"}

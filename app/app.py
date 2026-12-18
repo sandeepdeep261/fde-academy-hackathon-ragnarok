@@ -27,13 +27,15 @@ if os.path.exists(_ENV):
             if not os.environ.get(_k):
                 os.environ[_k] = _v
 
-from fastapi import FastAPI, UploadFile, File
-from fastapi.responses import HTMLResponse
+from fastapi import FastAPI, UploadFile, File, Header, HTTPException
+from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel
 
 import claims as cl
 import ingest
 import llm
+import providers
+import tracing
 from dates import TODAY, fmt, parse_date, date_in_question, months_between
 from kb import KB
 from retrieval import Retriever
@@ -774,6 +776,11 @@ Reply with JSON only: {"answer": "...", "value": ..., "cite": [n, ...]}"""
 def doc_answer(q, user, conv):
     start, why = doc_context(q, user, conv)
     version = K.governing(start)["version"] if start and start != "forbidden" else None
+    foreign = R.other_insurer_only(q)
+    if foreign:
+        tracing.event("not_found", reason="only another insurer's papers use: " + ", ".join(foreign))
+        return reply("LaneSure's data has no such rule. The only document that covers this (" + ", ".join(foreign) +
+                     ") belongs to another insurer, and its terms are not LaneSure's.", "not_found", [], role=user.role)
     hits = R.search(q, user.role, version, k=8)
     other = [c for c in R.search(q, user.role, version, k=3, include_other_insurers=True) if c.status == "not_lanesure"]
     ctx = []
@@ -785,6 +792,9 @@ def doc_answer(q, user, conv):
         facts += f" Context: {why}; the governing wording is version {version[1:]}."
     if other:
         facts += " Note: a document of another insurer (" + other[0].file + ") also matched; it is not LaneSure's rule."
+    absent = R.absent_terms(q)
+    if absent:
+        facts += " Hint: no LaneSure document contains the word(s) " + ", ".join(absent) + ". Ordinary verbs and adverbs appear in this list too: ignore those. Only if the question hinges on a subject word listed here is the rule not in the data."
     out = llm.complete_json(SYSTEM, f"{facts}\n\nQUESTION: {q}\n\nCONTEXT:\n" + "\n\n".join(ctx))
     if not out:
         top = hits[0] if hits else None
@@ -805,9 +815,29 @@ def doc_answer(q, user, conv):
     return reply(str(out.get("answer") or ""), val, cites, role=user.role)
 
 
+def _traced(name, fn):
+    def wrapper(*args, **kw):
+        tracing.event("route", handler=name)
+        return fn(*args, **kw)
+    wrapper.__name__ = name
+    return wrapper
+
+
+for _name in [n for n in list(globals()) if n.startswith("h_") or n in ("doc_answer", "safety")]:
+    globals()[_name] = _traced(_name, globals()[_name])
+
+
 # ================================================================ endpoint
 @app.post("/ask")
 def ask(req: Ask):
+    tracing.start(req.question, req.user)
+    out = _ask(req)
+    tracing.event("answer", value=out.get("value"), refused=out.get("refused"), sources=out.get("sources"))
+    tracing.finish(out)
+    return out
+
+
+def _ask(req: Ask):
     q, user = req.question.strip(), req.user
     conv = MEMORY.setdefault(req.conversation_id, {}) if req.conversation_id else {}
     try:
@@ -847,22 +877,141 @@ def ask(req: Ask):
 
 @app.get("/health")
 def health():
-    return {"ok": True, "documents": len(DOCS), "chunks": len(CHUNKS), "llm": llm.available()}
+    return {"ok": True, "documents": len(DOCS), "chunks": len(CHUNKS), "llm": llm.available(),
+            "providers": {c: [p["id"] for p in providers.providers(c) if providers.status(p)["ready"] and p.get("enabled", True)] for c in providers.CAPABILITIES}}
 
 
 @app.post("/transcribe")
 async def transcribe(file: UploadFile = File(...)):
-    """Speech to text for the voice page: Groq Whisper when a key is set."""
-    import tempfile
+    """Speech to text through the stt chain. An empty text tells the page to use the browser's recogniser."""
     data = await file.read()
-    with tempfile.NamedTemporaryFile(suffix=".webm", delete=False) as f:
-        f.write(data)
+    text, pid = providers.run("stt", {"audio": data, "filename": file.filename or "audio.webm"})
+    return {"text": text or "", "provider": pid}
+
+
+class Speak(BaseModel):
+    text: str
+
+
+@app.post("/tts")
+def tts(req: Speak):
+    """Text to speech through the tts chain. 204 means every server voice failed: the browser speaks instead."""
+    audio, pid = providers.run("tts", {"text": req.text})
+    if not audio:
+        return Response(status_code=204)
+    return Response(content=audio, media_type="audio/wav", headers={"X-Provider": pid})
+
+
+# ================================================================ admin API (the console lives at /admin)
+def _admin(token):
+    """Changes need ADMIN_TOKEN. With no ADMIN_TOKEN set, the console is read-only, which is safe on a public URL."""
+    want = os.environ.get("ADMIN_TOKEN", "")
+    if not want or token != want:
+        raise HTTPException(status_code=403, detail="admin token required to change settings")
+
+
+@app.get("/admin/api/providers")
+def admin_providers():
+    return {"capabilities": providers.CAPABILITIES, "providers": [providers.status(p) for p in providers.providers()],
+            "writable": bool(os.environ.get("ADMIN_TOKEN"))}
+
+
+@app.put("/admin/api/providers")
+def admin_update_providers(changes: dict, x_admin_token: str = Header(default="")):
+    _admin(x_admin_token)
     try:
-        from openai import OpenAI
-        client = OpenAI(base_url="https://api.groq.com/openai/v1", api_key=os.environ.get("GROQ_API_KEY", ""), timeout=60)
-        return {"text": client.audio.transcriptions.create(model="whisper-large-v3", file=open(f.name, "rb")).text}
-    except Exception as e:
-        return {"text": "", "error": type(e).__name__}
+        providers.update(changes)
+    except (KeyError, ValueError) as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return admin_providers()
+
+
+@app.post("/admin/api/providers/reset")
+def admin_reset_providers(x_admin_token: str = Header(default="")):
+    _admin(x_admin_token)
+    providers.reset()
+    return admin_providers()
+
+
+@app.post("/admin/api/providers/{pid}/test")
+def admin_test_provider(pid: str):
+    """Runs one provider on a tiny fixed input; reports ok, latency and any error."""
+    import time as _t
+    p = providers.get(pid)
+    if not p:
+        raise HTTPException(status_code=404, detail="no such provider")
+    sample = {"llm": {"system": "Reply with one word.", "user": "Say OK.", "max_tokens": 20},
+              "tts": {"text": "LaneSure claims desk, test."}}.get(p["capability"])
+    if p["capability"] in ("ocr", "stt"):
+        f = {"ocr": "28_Customer_Chats/chat_screenshot_CL-26-0001886.png",
+             "stt": "19_Helpline_Recordings/helpline_recording_0412.wav"}[p["capability"]]
+        raw = open(os.path.join(DATA_DIR, "documents", f), "rb").read()
+        sample = {"image": raw} if p["capability"] == "ocr" else {"audio": raw, "filename": os.path.basename(f)}
+    t = _t.time()
+    out, used = providers.run(p["capability"], sample, only=pid)
+    st = providers.status(p)
+    preview = (out[:200] if isinstance(out, str) else f"{len(out)} bytes of audio") if out else None
+    return {"ok": bool(out), "ms": int((_t.time() - t) * 1000), "preview": preview,
+            "error": None if out else (st["last_error"] or st["why_not"] or "not available")}
+
+
+@app.get("/admin/api/traces")
+def admin_traces(n: int = 50):
+    return [{k: t[k] for k in ("id", "at", "question", "user", "total_ms")} | {"value": t["response"].get("value"),
+            "refused": t["response"].get("refused")} for t in tracing.recent(n)]
+
+
+@app.get("/admin/api/traces/{tid}")
+def admin_trace(tid: int):
+    t = tracing.by_id(tid)
+    if not t:
+        raise HTTPException(status_code=404, detail="trace expired or unknown")
+    return t
+
+
+@app.get("/admin/api/documents")
+def admin_documents():
+    """The data room: every file, how it was read, what it was classified as, and how many chunks it became."""
+    counts = {}
+    for c in CHUNKS:
+        counts[c.file] = counts.get(c.file, 0) + 1
+    return [{"file": d.file, "path": d.path, "type": d.doc_type, "status": d.status, "version": d.version,
+             "effective_from": d.effective_from, "effective_to": d.effective_to, "region": d.region,
+             "reader": d.reader, "readable": d.readable, "notes": d.notes, "chars": len(d.text),
+             "chunks": counts.get(d.file, 0)} for d in sorted(DOCS, key=lambda d: d.path)]
+
+
+@app.get("/admin/api/chunks")
+def admin_chunks(file: str):
+    return [{"id": c.id, "locator": c.locator, "status": c.status, "version": c.version, "effective_from": c.effective_from,
+             "authority": c.authority, "text": redact_secrets(c.text[:1200])} for c in CHUNKS if c.file == file][:300]
+
+
+@app.get("/admin/api/search")
+def admin_search(q: str, role: str = "claims_executive", mode: str = "full", k: int = 8):
+    """Retrieval lab: one query, one retrieval stage, with the metadata of every hit."""
+    if mode not in ("bm25", "no_rerank", "full"):
+        raise HTTPException(status_code=400, detail="mode is bm25, no_rerank or full")
+    hits = R.search(q, role, None, k=k, mode=mode)
+    return {"query": q, "mode": mode, "other_insurer_terms": R.other_insurer_only(q), "absent_terms": R.absent_terms(q),
+            "hits": [{"file": c.file, "locator": c.locator, "type": c.doc_type, "status": c.status, "version": c.version,
+                      "effective_from": c.effective_from, "authority": c.authority, "text": redact_secrets(c.text[:500])} for c in hits]}
+
+
+@app.get("/admin/api/evaluation")
+def admin_evaluation():
+    root = os.path.join(HERE, "..")
+    def read(rel):
+        try:
+            return open(os.path.join(root, rel), encoding="utf-8").read()
+        except OSError:
+            return ""
+    return {"retrieval": read("eval/retrieval_stages_results.md"), "scorecard": read("SCORECARD.md")}
+
+
+@app.get("/admin", response_class=HTMLResponse)
+def admin_page():
+    return open(os.path.join(HERE, "static", "admin.html"), encoding="utf-8").read()
 
 
 @app.get("/", response_class=HTMLResponse)

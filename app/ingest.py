@@ -30,7 +30,7 @@ import subprocess
 import zipfile
 from dataclasses import dataclass, field, asdict
 
-from dates import parse_date
+from dates import parse_date, TODAY
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE_FILE = os.path.join(HERE, "cache", "extracted.json")
@@ -103,6 +103,17 @@ def sha(path):
 
 # ---------------------------------------------------------------- readers
 def _ocr_image(png_bytes, psm="6"):
+    """The ocr chain from providers.py (vision model, then PaddleOCR, then Tesseract, in the admin console's order),
+    compared with local Tesseract: whichever reads the page with fewer non-words wins."""
+    import providers
+    text, pid = providers.run("ocr", {"image": png_bytes})
+    local = _tesseract(png_bytes, psm)
+    if text and garbled(text) <= garbled(local):
+        return text
+    return local
+
+
+def _tesseract(png_bytes, psm="6"):
     """Tesseract, one uniform block of text (psm 6) keeps lines whole on letters and circulars."""
     if shutil.which("tesseract"):
         p = subprocess.run(["tesseract", "stdin", "stdout", "--psm", psm], input=png_bytes, capture_output=True)
@@ -272,14 +283,9 @@ def read_audio(path):
     if key in CACHE:
         return CACHE[key]["text"], CACHE[key].get("reader", "cache")
     text, reader = "", ""
-    if os.environ.get("GROQ_API_KEY"):
-        try:
-            from openai import OpenAI
-            client = OpenAI(base_url="https://api.groq.com/openai/v1", api_key=os.environ["GROQ_API_KEY"], timeout=60)
-            text = client.audio.transcriptions.create(model="whisper-large-v3", file=open(path, "rb")).text
-            reader = "groq-whisper-large-v3"
-        except Exception:
-            pass
+    import providers
+    text, pid = providers.run("stt", {"audio": open(path, "rb").read(), "filename": os.path.basename(path)})
+    reader = pid or ""
     if not text:
         try:
             import wave
@@ -437,6 +443,22 @@ def chunk_markdown(text):
 
 
 # ---------------------------------------------------------------- the whole data room
+TYPED_FOLDER = re.compile(r"^\d{2}_([A-Za-z_]+)/")
+
+
+def context_label(doc):
+    """What kind of thing this is, read from the folder it sits in, put in front of every chunk so a search for "chat"
+    or "field note" can find text that never says so itself (contextual retrieval). Circulars, bulletins, wordings and
+    sheets already carry their own title."""
+    m = TYPED_FOLDER.match(doc.path)
+    if not m or doc.doc_type in ("circular", "bulletin", "wording", "regional_memo", "other_insurer", "archive", "email", "it_export"):
+        return ""
+    label = m.group(1).replace("_", " ").lower()
+    label = re.sub(r"s$", "", label)   # "customer chats" -> "customer chat"
+    claim = re.search(r"CL-\d{2}-\d{7}", doc.file)
+    return f"{label}{' for claim ' + claim.group() if claim else ''}"
+
+
 def load(data_dir):
     root = os.path.join(data_dir, "documents")
     siu_pw = os.environ.get("SIU_PDF_PASSWORD", "")
@@ -445,6 +467,9 @@ def load(data_dir):
     def add(doc, loc, text, **meta):
         if not text or not text.strip():
             return
+        ctx = context_label(doc)
+        if ctx and not text.startswith(ctx):
+            text = f"{ctx}: {text}"
         chunks.append(Chunk(id=len(chunks), file=doc.file, path=doc.path, locator=loc, text=text.strip(),
                             doc_type=doc.doc_type, title=doc.title, version=doc.version,
                             effective_from=meta.pop("effective_from", doc.effective_from),
@@ -505,6 +530,7 @@ def load(data_dir):
         docs.append(doc)
         _chunk_doc(doc, add)
     _link_versions(docs, chunks)
+    _link_circulars(docs, chunks, TODAY)
     return docs, chunks
 
 
@@ -544,9 +570,12 @@ def _chunk_doc(doc, add):
     elif kind in ("circular", "regional_memo", "rate_card", "letter", "audit", "other", "fax"):
         head = re.sub(r"\s+", " ", " ".join(t.split("\n")[:8]))[:300]
         subj = re.search(r"Subject:\s*(.+)", t)
-        for loc, body in chunk_paragraphs(t):
-            add(doc, loc, f"{doc.title}. {('Subject: ' + subj.group(1).strip() + '. ') if subj else ''}{body}")
-        add(doc, "whole document", re.sub(r"\s+", " ", t)[:3000])
+        paras = chunk_paragraphs(t)
+        for loc, body in paras:
+            label = doc.title if " " in doc.title else ""   # a file name is not content
+            add(doc, loc, f"{label + '. ' if label else ''}{('Subject: ' + subj.group(1).strip() + '. ') if subj else ''}{body}")
+        if len(paras) < 2:   # a whole-document chunk only when the paragraphs did not split it: otherwise it duplicates them
+            add(doc, "whole document", re.sub(r"\s+", " ", t)[:3000])
     elif kind == "bulletin":
         for loc, body in chunk_markdown(t):
             add(doc, loc, f"Bulletin of {doc.effective_from}: {body}")
@@ -570,6 +599,38 @@ def _chunk_doc(doc, add):
     else:  # chat, field note, recording, siu, other insurers' PDFs, archive PDFs
         for loc, body in chunk_paragraphs(t, numbered=False):
             add(doc, loc, body)
+
+
+CIRC_ID = re.compile(r"LS[/\-]?CL[/\-]?(\d{4})[/\-]?(\d{1,3})", re.I)
+
+
+def _circular_key(d):
+    m = CIRC_ID.search(d.file) or CIRC_ID.search(d.text[:400])
+    return (m.group(1), int(m.group(2))) if m else None
+
+
+def _link_circulars(docs, chunks, today):
+    """"Circular X is withdrawn with effect from <date>" / "replaces circular X": the target is no longer in force.
+    Matches the circular named in the sentence, so a scanned circular with a garbled title is still found by its file name."""
+    circ = {_circular_key(d): d for d in docs if d.doc_type == "circular" and _circular_key(d)}
+    for d in docs:
+        if d.doc_type != "circular" or not d.readable:
+            continue
+        for sent in re.split(r"(?<=[.;])\s+", re.sub(r"\s+", " ", d.text)):
+            if not re.search(r"\b(withdrawn|withdraws|replaces|replaced|supersede[sd]?|revoked|revokes|cancel(?:s|led)?)\b", sent, re.I):
+                continue
+            for y, n in CIRC_ID.findall(sent):
+                target = circ.get((y, int(n)))
+                if not target or target is d:
+                    continue
+                m = re.search(r"(?:with effect from|effective|from|on)\s+(\d{1,2} \w+ \d{4})", sent, re.I)
+                end = parse_date(m.group(1)) if m else parse_date(d.effective_from)
+                if end and end <= today:
+                    target.status, target.effective_to = "withdrawn", end.isoformat()
+                    target.notes.append(f"withdrawn by {d.file} on {end.isoformat()}")
+                    for c in chunks:
+                        if c.file == target.file:
+                            c.status, c.effective_to = "withdrawn", end.isoformat()
 
 
 def _link_versions(docs, chunks):

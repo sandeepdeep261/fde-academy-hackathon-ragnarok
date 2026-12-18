@@ -15,3 +15,4 @@ answers.jsonl
 
 # Provider settings changed from the admin console (local state)
 app/cache/providers.local.json
+app/models/

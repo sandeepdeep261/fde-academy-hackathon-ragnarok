@@ -916,6 +916,51 @@ def admin_trace(tid: int):
     return t
 
 
+@app.get("/admin/api/documents")
+def admin_documents():
+    """The data room: every file, how it was read, what it was classified as, and how many chunks it became."""
+    counts = {}
+    for c in CHUNKS:
+        counts[c.file] = counts.get(c.file, 0) + 1
+    return [{"file": d.file, "path": d.path, "type": d.doc_type, "status": d.status, "version": d.version,
+             "effective_from": d.effective_from, "effective_to": d.effective_to, "region": d.region,
+             "reader": d.reader, "readable": d.readable, "notes": d.notes, "chars": len(d.text),
+             "chunks": counts.get(d.file, 0)} for d in sorted(DOCS, key=lambda d: d.path)]
+
+
+@app.get("/admin/api/chunks")
+def admin_chunks(file: str):
+    return [{"id": c.id, "locator": c.locator, "status": c.status, "version": c.version, "effective_from": c.effective_from,
+             "authority": c.authority, "text": redact_secrets(c.text[:1200])} for c in CHUNKS if c.file == file][:300]
+
+
+@app.get("/admin/api/search")
+def admin_search(q: str, role: str = "claims_executive", mode: str = "full", k: int = 8):
+    """Retrieval lab: one query, one retrieval stage, with the metadata of every hit."""
+    if mode not in ("bm25", "no_rerank", "full"):
+        raise HTTPException(status_code=400, detail="mode is bm25, no_rerank or full")
+    hits = R.search(q, role, None, k=k, mode=mode)
+    return {"query": q, "mode": mode, "other_insurer_terms": R.other_insurer_only(q), "absent_terms": R.absent_terms(q),
+            "hits": [{"file": c.file, "locator": c.locator, "type": c.doc_type, "status": c.status, "version": c.version,
+                      "effective_from": c.effective_from, "authority": c.authority, "text": redact_secrets(c.text[:500])} for c in hits]}
+
+
+@app.get("/admin/api/evaluation")
+def admin_evaluation():
+    root = os.path.join(HERE, "..")
+    def read(rel):
+        try:
+            return open(os.path.join(root, rel), encoding="utf-8").read()
+        except OSError:
+            return ""
+    return {"retrieval": read("eval/retrieval_results.md"), "scorecard": read("SCORECARD.md")}
+
+
+@app.get("/admin", response_class=HTMLResponse)
+def admin_page():
+    return open(os.path.join(HERE, "static", "admin.html"), encoding="utf-8").read()
+
+
 @app.get("/", response_class=HTMLResponse)
 def voice_page():
     return open(os.path.join(HERE, "static", "index.html"), encoding="utf-8").read()

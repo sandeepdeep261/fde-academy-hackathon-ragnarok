@@ -28,7 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULTS = os.path.join(HERE, "config", "providers.json")
 STATE = os.environ.get("PROVIDERS_STATE", os.path.join(HERE, "cache", "providers.local.json"))
 CAPABILITIES = ("llm", "ocr", "stt", "tts")
-EDITABLE = ("enabled", "order", "role", "model", "base_url", "key_env", "voice")
+EDITABLE = ("enabled", "order", "role", "model", "base_url", "key_env", "voice", "timeout")
 FAIL_LIMIT, COOLDOWN = 3, 60
 
 _lock = threading.Lock()
@@ -151,7 +151,7 @@ def run(capability, payload, only=None):
 # ------------------------------------------------------------------ adapters
 def _openai(p, timeout=40):
     from openai import OpenAI
-    return OpenAI(base_url=p["base_url"], api_key=_key(p), timeout=timeout, max_retries=0)
+    return OpenAI(base_url=p["base_url"], api_key=_key(p), timeout=p.get("timeout", timeout), max_retries=0)
 
 
 def llm_openai(p, payload):

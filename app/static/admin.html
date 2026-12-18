@@ -47,7 +47,7 @@ pre,.txt{white-space:pre-wrap;background:#0f1824;border:1px solid var(--line);bo
 <section id="lab"><div class="card"><h2>Retrieval lab</h2><p class="sub">The same question through each retrieval stage. Compare which clause each stage puts first.</p>
 <div class="row"><input id="lq" class="w" style="flex:1;min-width:300px" value="What can I give LaneSure instead of my lost RC book?">
 <select id="lrole"><option>claims_executive</option><option>customer</option><option>claims_manager</option></select><button class="b" onclick="runLab()">Search</button></div>
-<div id="labout" class="grid"></div></div></section>
+<div id="labout" class="grid" style="grid-template-columns:repeat(3,1fr)"></div></div></section>
 
 <section id="eval"><div class="card"><h2>Evaluation</h2><p class="sub">Retrieval is measured apart from answers: is the deciding clause in the top 1 and top 5, by kind of source, and what each stage added. Run <span class="mono">python eval/retrieval_eval.py</span> to refresh.</p>
 <pre id="evret">Loading...</pre></div><div class="card"><h2>Scenario scorecard</h2><pre id="evscore">Loading...</pre></div></section>
@@ -110,4 +110,5 @@ async function runLab(){$("labout").innerHTML='<div class="mut">Searching... (th
 async function loadEval(){const e=await J("/admin/api/evaluation");$("evret").textContent=e.retrieval||"No results yet. Run: python eval/retrieval_eval.py";$("evscore").textContent=e.scorecard||"No SCORECARD.md yet."}
 fetch("/health").then(r=>r.json()).then(h=>{$("env").textContent=`${h.documents} documents, ${h.chunks} chunks`});
 show((location.hash||"#providers").slice(1));
+window.addEventListener("hashchange",()=>{const k=location.hash.slice(1);if(TABS.some(([t])=>t===k)&&!$(k).classList.contains("on"))show(k)});
 </script></body></html>

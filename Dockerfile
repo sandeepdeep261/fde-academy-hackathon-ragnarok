@@ -5,6 +5,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr p
 WORKDIR /srv
 COPY app/requirements.txt app/requirements.txt
 RUN pip install --no-cache-dir --default-timeout=120 --retries 5 -r app/requirements.txt
+# OpenCV (pulled in by RapidOCR, which runs PaddleOCR's models) needs these system libraries to import
+RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 && rm -rf /var/lib/apt/lists/*
 # fastembed (embeddings, reranker) and Hugging Face downloads land in the image, so a cold start fetches nothing
 ENV FASTEMBED_CACHE_PATH=/srv/.model_cache HF_HOME=/srv/.model_cache/hf
 # Open-source model files are fetched at build time, never committed: Kokoro-82M voice, local Whisper, bge embeddings.

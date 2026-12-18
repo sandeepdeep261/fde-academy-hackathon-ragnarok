@@ -81,6 +81,12 @@
   footer { max-width:880px; margin:0 auto 32px; padding:0 20px; font-size:12.5px; color:var(--muted); text-align:center; }
   footer a { color:var(--muted); }
   #role { display:none; }
+  .lang { display:inline-flex; margin-left:18px; background:rgba(255,255,255,.14); border-radius:999px; padding:3px; vertical-align:middle; }
+  .lang button { font:inherit; font-size:13px; font-weight:600; color:#fff; background:none; border:0; padding:4px 11px; border-radius:999px; cursor:pointer; opacity:.8; }
+  .lang button.on { background:#fff; color:#0b4f96; opacity:1; }
+  .orig { margin-top:12px; } .orig summary { cursor:pointer; color:var(--accent); font-size:13.5px; font-weight:600; }
+  .orig .answer { margin-top:10px; padding-top:10px; border-top:1px dashed var(--line); }
+  .hi-ans p { margin:0 0 8px; font-size:17px; line-height:1.7; } .hi-ans p:first-child { font-size:18.5px; font-weight:550; }
   /* guided tour */
   #tourmask { position:fixed; inset:0; z-index:50; pointer-events:none; }
   #tourhole { position:fixed; z-index:51; border-radius:14px; box-shadow:0 0 0 9999px rgba(8,18,32,.62); transition:all .3s ease; pointer-events:none;
@@ -103,36 +109,36 @@
 <header>
   <div class="bar">
     <div class="brand"><div class="logo">LS</div>LaneSure claims desk</div>
-    <nav><a href="#" id="tourbtn">▶ Take the tour</a><a href="/docs">API docs</a><a href="/admin" id="adminlink">Admin console</a></nav>
+    <nav><a href="#" id="tourbtn" data-t="tour">▶ Take the tour</a><a href="/docs" data-t="docs">API docs</a><a href="/admin" id="adminlink" data-t="admin">Admin console</a><span class="lang" id="lang"><button data-lang="en">EN</button><button data-lang="hi">हिं</button></span></nav>
   </div>
   <div class="hero">
-    <h1>Ask anything about a claim, a policy or a rule</h1>
-    <p>Type or speak. Every answer is worked out from LaneSure's own documents and claims data, and names its source down to the clause.</p>
+    <h1 data-t="h1">Ask anything about a claim, a policy or a rule</h1>
+    <p data-t="sub">Type or speak. Every answer is worked out from LaneSure's own documents and claims data, and names its source down to the clause.</p>
   </div>
 </header>
 <main>
   <div class="card">
-    <div class="lbl">Who is asking</div>
+    <div class="lbl" data-t="who">Who is asking</div>
     <div class="roles" id="roles">
-      <button class="role on" data-role="claims_executive"><b>Claims executive</b><span>Phones and emails masked</span></button>
-      <button class="role" data-role="claims_manager"><b>Claims manager</b><span>Sees everything, incl. SIU</span></button>
-      <button class="role" data-role="customer"><b>Customer</b><span>Only their own claims</span></button>
+      <button class="role on" data-role="claims_executive"><b data-t="r1">Claims executive</b><span data-t="r1s">Phones and emails masked</span></button>
+      <button class="role" data-role="claims_manager"><b data-t="r2">Claims manager</b><span data-t="r2s">Sees everything, incl. SIU</span></button>
+      <button class="role" data-role="customer"><b data-t="r3">Customer</b><span data-t="r3s">Only their own claims</span></button>
     </div>
     <select id="role">
       <option value="claims_executive">Claims executive</option>
       <option value="claims_manager">Claims manager</option>
       <option value="customer">Customer</option></select>
-    <div class="uid">User ID <input id="uid" value="ST-003"></div>
+    <div class="uid"><span data-t="uid">User ID</span> <input id="uid" value="ST-003"></div>
 
     <div class="ask">
       <textarea id="q" placeholder="e.g. Work out the payable amount on claim CL-26-0004501"></textarea>
     </div>
     <div class="chips" id="chips"></div>
     <div class="actions">
-      <button id="ask" class="primary">Ask</button>
-      <button id="mic" class="ghost">🎤 Ask by voice</button>
-      <span class="kbd">or press Enter</span>
-      <label class="toggle"><input type="checkbox" id="speak" checked> Read the answer aloud</label>
+      <button id="ask" class="primary" data-t="ask">Ask</button>
+      <button id="mic" class="ghost" data-t="mic">🎤 Ask by voice</button>
+      <span class="kbd" data-t="enter">or press Enter</span>
+      <label class="toggle"><input type="checkbox" id="speak" checked> <span data-t="aloud">Read the answer aloud</span></label>
     </div>
     <div id="status"></div>
   </div>
@@ -141,10 +147,10 @@
     <div class="q-echo" id="qecho"></div>
     <span class="value" id="value" hidden></span>
     <div class="answer" id="answer"></div>
-    <div class="srcwrap"><div class="lbl">Sources</div><ul class="src" id="sources"></ul></div>
+    <div class="srcwrap"><div class="lbl" data-t="sources">Sources</div><ul class="src" id="sources"></ul></div>
   </div>
 </main>
-<footer>LaneSure General Insurance is fictional; all data is synthetic, made for the RAGnarök hackathon. The assistant never approves, changes or pays a claim.</footer>
+<footer data-t="foot">LaneSure General Insurance is fictional; all data is synthetic, made for the RAGnarök hackathon. The assistant never approves, changes or pays a claim.</footer>
 <script>
 const $ = id => document.getElementById(id);
 const conv = "web-" + Math.random().toString(36).slice(2, 8);
@@ -154,7 +160,7 @@ const EX = {
   claims_manager:   ["What is the phone number of the customer on claim CL-26-0004501?", "Up to what estimate can a collision claim be assessed on photographs today?",
                      "Is there a rupee cap on what Engine Protect pays for water damage?"],
   customer:         ["What is the status of my claim?", "Tyre pe kitna depreciation katega?", "I have lost my RC book. What can I give instead?"]};
-function drawChips() { $("chips").innerHTML = EX[$("role").value].map(q => `<button class="chip">${q}</button>`).join("");
+function drawChips() { $("chips").innerHTML = ((typeof LANG !== "undefined" && LANG === "hi") ? EX_HI : EX)[$("role").value].map(q => `<button class="chip">${q}</button>`).join("");
   [...$("chips").children].forEach(b => b.onclick = () => { $("q").value = b.textContent; ask(b.textContent); }); }
 $("role").onchange = () => { $("uid").value = {claims_executive:"ST-003", claims_manager:"ST-031", customer:"CU-11971"}[$("role").value]; drawChips(); };
 document.querySelectorAll(".role").forEach(b => b.onclick = () => {
@@ -209,35 +215,106 @@ function renderSources(list) {
     f.startsWith("database") ? `<span class="cl"> · ${esc(f.split(":")[1] || "").trim()}</span>` :
     cs.length ? `<span class="cl"> · ${esc(cs.join(", "))}</span>` : ""}</li>`).join("");
 }
+
+// ---- language: English or Hindi. /ask always answers in English (the scorer and the API stay the same);
+// in Hindi the page translates the question to English first and the answer to Hindi after, through /translate.
+const T = {
+ en:{tour:"▶ Take the tour", docs:"API docs", admin:"Admin console", h1:"Ask anything about a claim, a policy or a rule",
+  sub:"Type or speak. Every answer is worked out from LaneSure's own documents and claims data, and names its source down to the clause.",
+  who:"Who is asking", r1:"Claims executive", r1s:"Phones and emails masked", r2:"Claims manager", r2s:"Sees everything, incl. SIU",
+  r3:"Customer", r3s:"Only their own claims", uid:"User ID", ask:"Ask", mic:"🎤 Ask by voice", enter:"or press Enter",
+  aloud:"Read the answer aloud", sources:"Sources", ph:"e.g. Work out the payable amount on claim CL-26-0004501",
+  foot:"LaneSure General Insurance is fictional; all data is synthetic, made for the RAGnarök hackathon. The assistant never approves, changes or pays a claim.",
+  looking:"Looking it up…", translating:"Translating…", declined:"Declined", asked:"asked as", orig:"Show the answer in English",
+  notr:"Hindi translation needs the AI model, so here is the answer in English.", heardEn:"In English:"},
+ hi:{tour:"▶ टूर देखें", docs:"API दस्तावेज़", admin:"एडमिन कंसोल", h1:"क्लेम, पॉलिसी या नियम के बारे में कुछ भी पूछें",
+  sub:"लिखकर या बोलकर पूछें। हर जवाब LaneSure के अपने दस्तावेज़ों और क्लेम डेटा से निकाला जाता है, और उसका स्रोत क्लॉज़ तक बताया जाता है।",
+  who:"कौन पूछ रहा है", r1:"क्लेम एग्ज़ीक्यूटिव", r1s:"फ़ोन और ईमेल छिपे रहते हैं", r2:"क्लेम मैनेजर", r2s:"सब कुछ देख सकते हैं, SIU भी",
+  r3:"ग्राहक", r3s:"सिर्फ़ अपने क्लेम", uid:"यूज़र ID", ask:"पूछें", mic:"🎤 बोलकर पूछें", enter:"या Enter दबाएँ",
+  aloud:"जवाब पढ़कर सुनाएँ", sources:"स्रोत", ph:"जैसे: क्लेम CL-26-0004501 पर कितनी रकम मिलेगी?",
+  foot:"LaneSure General Insurance काल्पनिक कंपनी है; सारा डेटा RAGnarök हैकाथॉन के लिए बनाया गया है। यह असिस्टेंट कभी कोई क्लेम मंज़ूर, बदल या भुगतान नहीं करता।",
+  looking:"जवाब ढूँढ रहे हैं…", translating:"अनुवाद हो रहा है…", declined:"अस्वीकार", asked:"पूछा गया:", orig:"जवाब अंग्रेज़ी में देखें",
+  notr:"हिंदी अनुवाद के लिए AI मॉडल चाहिए, इसलिए जवाब अंग्रेज़ी में है।", heardEn:"अंग्रेज़ी में:"}};
+const EX_HI = {
+  claims_executive: ["क्लेम CL-26-0004501 पर कितनी रकम मिलेगी?", "क्लेम CL-26-0003895 को कौन मंज़ूर कर सकता है?",
+                     "कितने क्लेम क्लेम मैनेजर की मंज़ूरी का इंतज़ार कर रहे हैं?", "क्या 20 अगस्त 2026 को गैराज G-185 पर कैशलेस रिपेयर मिल सकता था?"],
+  claims_manager:   ["क्लेम CL-26-0004501 के ग्राहक का फ़ोन नंबर क्या है?", "आज कितने तक के एस्टिमेट वाला क्लेम फ़ोटो से असेस हो सकता है?",
+                     "क्या Engine Protect में इंजन में पानी जाने के नुकसान पर कोई रुपये की सीमा है?"],
+  customer:         ["मेरे क्लेम का स्टेटस क्या है?", "टायर पर कितना डेप्रिसिएशन कटेगा?", "मेरी RC बुक खो गई है। उसकी जगह क्या दे सकता हूँ?"]};
+var LANG = "en"; try { LANG = localStorage.getItem("lsLang") || "en"; } catch (e) {}
+const t = k => (T[LANG] && T[LANG][k]) || T.en[k];
+const DEV = /[\u0900-\u097F]/;
+// Without a model, common Hindi claim words are swapped for English ones so the rules still route the question.
+const HI_WORDS = [[/कितनी रकम|रकम|भुगतान|पेमेंट/g," payable amount "],[/कौन मंज़ूर|मंज़ूर|मंजूर|अप्रूव/g," approve "],[/स्टेटस|स्थिति/g," status "],
+  [/डेप्रिसिएशन|मूल्यह्रास/g," depreciation "],[/टायर/g," tyre "],[/कितने क्लेम/g," how many claims "],[/इंतज़ार|इंतजार/g," waiting for "],
+  [/क्लेम मैनेजर/g," Claims Manager "],[/फ़ोन नंबर|फोन नंबर/g," phone number "],[/गैराज/g," garage "],[/कैशलेस/g," cashless "],
+  [/टोइंग|टोविंग/g," towing "],[/मेरे क्लेम|मेरा क्लेम/g," my claim "],[/क्लेम/g," claim "],[/ग्राहक/g," customer "]];
+function roughEnglish(x) { HI_WORDS.forEach(([re, en]) => { x = x.replace(re, en); }); return x.replace(/[\u0900-\u097F]+/g, " ").replace(/\s+/g, " ").trim(); }
+async function translate(text, to) {
+  try { const r = await fetch("/translate", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({text, to})});
+        if (!r.ok) return null; return (await r.json()).text || null; } catch (e) { return null; }
+}
+function setLang(l) {
+  LANG = l; try { localStorage.setItem("lsLang", l); } catch (e) {}
+  document.documentElement.lang = l;
+  document.querySelectorAll("[data-t]").forEach(el => { el.textContent = t(el.dataset.t); });
+  $("q").placeholder = t("ph");
+  document.querySelectorAll("#lang button").forEach(b => b.classList.toggle("on", b.dataset.lang === l));
+  drawChips();
+}
+document.querySelectorAll("#lang button").forEach(b => b.onclick = () => setLang(b.dataset.lang));
 const busy = t => { $("status").innerHTML = t ? `<span class="spin"></span>${t}` : ""; };
 
 async function ask(text) {
   if (!text.trim()) return;
-  busy("Looking it up…");
+  let q = text;
+  if (LANG === "hi" && DEV.test(text)) {
+    busy(t("translating"));
+    const en = await translate(text, "en");
+    q = en || roughEnglish(text);
+  }
+  busy(t("looking"));
   let j;
   try {
     const r = await fetch("/ask", {method:"POST", headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({question:text, user:{id:$("uid").value, role:$("role").value}, conversation_id:conv})});
+      body: JSON.stringify({question:q, user:{id:$("uid").value, role:$("role").value}, conversation_id:conv})});
     j = await r.json();
   } catch (e) { busy(""); $("status").textContent = "Could not reach the assistant. Is the app running?"; return; }
-  $("out").hidden = false;
-  $("answer").innerHTML = renderAnswer(j.answer || "");
-  $("qecho").textContent = "“" + text + "” · asked as " + $("role").selectedOptions[0].textContent.toLowerCase();
+  const roleName = document.querySelector(`.role[data-role=${$("role").value}] b`).textContent;
+  $("qecho").textContent = "“" + text + "”" + (q !== text ? `  ·  ${t("heardEn")} “${q}”` : "") + " · " + t("asked") + " " + roleName;
   $("out").classList.toggle("declined", !!j.refused);
   const v = $("value");
   v.style.display = (j.value === null || j.value === undefined) && !j.refused ? "none" : "inline-block";
   const inr = typeof j.value === "number" ? "₹" + j.value.toLocaleString("en-IN") : null;
-  v.textContent = j.refused ? "Declined" : (inr && j.answer.includes(inr) ? inr : String(j.value));
+  v.textContent = j.refused ? t("declined") : (inr && j.answer.includes(inr) ? inr : String(j.value));
   v.className = "value" + (j.refused ? " refused" : "");
   $("sources").innerHTML = renderSources(j.sources || []);
+  let spoken = j.answer, hiText = null;
+  if (LANG === "hi") {
+    busy(t("translating"));
+    hiText = await translate(j.answer || "", "hi");
+  }
+  if (hiText) {
+    const paras = hiText.split(/(?<=[।.?!])\s+/).filter(Boolean);
+    $("answer").innerHTML = `<div class="hi-ans">${paras.map(p => `<p>${esc(p)}</p>`).join("")}</div>
+      <details class="orig"><summary>${t("orig")}</summary><div class="answer">${renderAnswer(j.answer || "")}</div></details>`;
+    spoken = hiText;
+  } else {
+    $("answer").innerHTML = (LANG === "hi" ? `<p class="muted" style="font-size:13px;margin:0 0 8px">${t("notr")}</p>` : "") + renderAnswer(j.answer || "");
+  }
+  $("out").hidden = false;
   busy("");
   $("out").scrollIntoView({behavior:"smooth", block:"nearest"});
-  if ($("speak").checked) speak(j.answer);
+  if ($("speak").checked) speak(spoken);
 }
 
 // Voice out: the server's tts chain (Groq, then Kokoro, as set in /admin); the browser speaks if both fail.
 let player = null;
 async function speak(text) {
+  if (LANG === "hi" && "speechSynthesis" in window) {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text.replace(/₹/g, "रुपये ")); u.lang = "hi-IN"; speechSynthesis.speak(u); return;
+  }
   const say = text.replace(/₹/g, "rupees ");
   try {
     const r = await fetch("/tts", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({text: say})});
@@ -273,7 +350,7 @@ function spokenIds(t) {
 function makeRecogniser() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return null;
-  const s = new SR(); s.lang = "en-IN"; s.interimResults = false; s.continuous = true;
+  const s = new SR(); s.lang = LANG === "hi" ? "hi-IN" : "en-IN"; s.interimResults = false; s.continuous = true;
   return s;
 }
 function browserListen() {
@@ -286,6 +363,7 @@ function browserListen() {
   s.start();
 }
 $("mic").onclick = async () => {
+  if (LANG === "hi") return browserListen();   // the server's speech model is English-only; Chrome understands Hindi
   if (media && media.state === "recording") { media.stop(); try { rec && rec.stop(); } catch (e) {} return; }
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({audio:true}); } catch (e) { return browserListen(); }
@@ -322,8 +400,20 @@ const TOUR = [
   {el:".srcwrap", title:"9. Sources", text:"Every document and clause the answer used, so anyone can check it."},
   {el:"#adminlink", title:"10. Admin console", text:"For the operations team: AI providers and fallbacks, a trace of each question, the data room, and a button that runs the official scorer. Personal data there is masked."},
 ];
+const TOUR_HI = [
+  ["LaneSure क्लेम डेस्क में आपका स्वागत है", "यह असिस्टेंट LaneSure के अपने दस्तावेज़ों और क्लेम डेटाबेस से क्लेम, पॉलिसी और नियमों के सवालों के जवाब देता है। हर जवाब अपना स्रोत बताता है। आइए 1 मिनट का टूर लें।"],
+  ["1. कौन पूछ रहा है", "भूमिका चुनें। इससे तय होता है कि असिस्टेंट क्या दिखा सकता है: एग्ज़ीक्यूटिव को फ़ोन नंबर छिपे दिखते हैं, मैनेजर सब कुछ देखते हैं, ग्राहक सिर्फ़ अपने क्लेम।"],
+  ["2. यूज़र ID", "हर भूमिका के लिए अपने आप भर जाता है। ग्राहक की ID से तय होता है कि कौन से क्लेम उसके हैं।"],
+  ["3. अपने शब्दों में पूछें", "कोई भी सवाल लिखें: क्लेम नंबर, गैराज, शहर या नियम। हिंदी और हिंग्लिश भी चलती है। Enter दबाएँ।"],
+  ["4. या कोई उदाहरण चुनें", "ये उदाहरण भूमिका के साथ बदलते हैं। एक क्लिक में सवाल पूछा जाता है।"],
+  ["5. बोलकर पूछें", "क्लिक करें, सवाल बोलें, फिर से क्लिक करें। 'जवाब पढ़कर सुनाएँ' चुनें तो जवाब सुनाई भी देगा।"],
+  ["6. जवाब", "चलिए एक असली सवाल पूछते हैं: क्लेम CL-26-0004501 पर कितनी रकम मिलेगी।"],
+  ["7. छोटा जवाब", "सबसे पहले मुख्य जवाब: रकम, हाँ या ना, गिनती या भूमिका। मना किए गए अनुरोध पर लाल 'अस्वीकार' दिखता है।"],
+  ["8. हिसाब", "पैसों का हिसाब कोड में पॉलिसी के नियमों से होता है, AI अंदाज़ा नहीं लगाता। पूरा हिसाब 'जवाब अंग्रेज़ी में देखें' में है।"],
+  ["9. स्रोत", "जवाब में इस्तेमाल हुआ हर दस्तावेज़ और क्लॉज़, ताकि कोई भी जाँच सके।"],
+  ["10. एडमिन कंसोल", "ऑपरेशन टीम के लिए: AI प्रोवाइडर, हर सवाल का ट्रेस, डेटा रूम, और आधिकारिक स्कोरर चलाने का बटन। वहाँ निजी जानकारी छिपी रहती है।"]];
 let ti = -1;
-function tourEl(st) { return document.querySelector(st.el) || (st.alt && document.querySelector(st.alt)); }
+function tourEl(st) { const e = document.querySelector(st.el); return (e && e.offsetParent !== null) ? e : (st.alt && document.querySelector(st.alt)) || e; }
 function tourEnd() { ti = -1; ["tourhole","tourbox"].forEach(id => $(id) && $(id).remove()); removeEventListener("resize", tourDraw); try { localStorage.setItem("lsTourDone", "1"); } catch (e) {} }
 async function tourGo(i) {
   if (i < 0) return; if (i >= TOUR.length) return tourEnd();
@@ -331,7 +421,7 @@ async function tourGo(i) {
   if (st.run) {
     $("speak").checked = false;
     document.querySelector(`.role[data-role=${st.role}]`).click();
-    $("q").value = st.run; await ask(st.run);
+    const qq = LANG === "hi" ? EX_HI.claims_executive[0] : st.run; $("q").value = qq; await ask(qq);
   }
   if (!tourEl(st) || tourEl(st).offsetParent === null) return tourGo(i + 1);   // skip parts not on screen
   tourEl(st).scrollIntoView({behavior:"smooth", block:"center"});
@@ -345,8 +435,8 @@ function tourDraw() {
   const r = el.getBoundingClientRect(), pad = 8;
   Object.assign(hole.style, {top:(r.top - pad) + "px", left:(r.left - pad) + "px", width:(r.width + 2*pad) + "px", height:(r.height + 2*pad) + "px"});
   box.innerHTML = `<div class="dots">${TOUR.map((_, k) => `<i class="${k === ti ? "on" : ""}"></i>`).join("")}</div>
-    <h3>${st.title}</h3><p>${st.text}</p>
-    <div class="btns">${ti ? '<button class="back">Back</button>' : ""}<button class="next">${ti === TOUR.length - 1 ? "Finish" : "Next"}</button><button class="skip">Skip tour</button></div>`;
+    <h3>${LANG === "hi" ? TOUR_HI[ti][0] : st.title}</h3><p>${LANG === "hi" ? TOUR_HI[ti][1] : st.text}</p>
+    <div class="btns">${ti ? '<button class="back">${LANG === "hi" ? "पीछे" : "Back"}</button>' : ""}<button class="next">${ti === TOUR.length - 1 ? (LANG === "hi" ? "समाप्त" : "Finish") : (LANG === "hi" ? "आगे" : "Next")}</button><button class="skip">${LANG === "hi" ? "टूर छोड़ें" : "Skip tour"}</button></div>`;
   const bw = box.offsetWidth, bh = box.offsetHeight, vw = innerWidth, vh = innerHeight;
   let top = r.bottom + 16, left = Math.min(Math.max(12, r.left), vw - bw - 12);
   if (top + bh > vh - 12) top = r.top - bh - 16;
@@ -361,6 +451,7 @@ addEventListener("resize", tourDraw);
 addEventListener("keydown", e => { if (ti < 0) return; if (e.key === "Escape") tourEnd(); if (e.key === "ArrowRight") tourGo(ti + 1); if (e.key === "ArrowLeft" && ti) tourGo(ti - 1); });
 $("tourbtn").onclick = e => { e.preventDefault(); window.scrollTo(0, 0); tourGo(0); };
 try { if (!localStorage.getItem("lsTourDone") && !location.hash) setTimeout(() => tourGo(0), 600); } catch (e) {}
+setLang(LANG);
 </script>
 </body>
 </html>

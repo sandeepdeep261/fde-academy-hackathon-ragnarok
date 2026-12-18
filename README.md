@@ -68,7 +68,7 @@ flowchart LR
 
 ### Admin console (`/admin`)
 
-An admin cockpit for the team that would run the assistant, at `/admin`. It has a sign-in page: set `ADMIN_USER` and `ADMIN_PASSWORD` on the server. A built-in password exists for running on your own laptop only: it is refused on any request that comes through a proxy or CDN, so it can never open the console on the public URL. The console warns until the password is changed in Settings; the new password is stored as a PBKDF2 hash. Sessions are HttpOnly cookies that last 12 hours, and sign-in locks for 5 minutes after 5 failures. The assistant itself, `/` and `POST /ask`, stays open with no login.
+An admin cockpit for the team that would run the assistant, at `/admin`. It has a sign-in page: set `ADMIN_USER` and `ADMIN_PASSWORD` on the server (on AWS, as the Parameter Store values `/lanesure/ADMIN_PASSWORD` and optionally `/lanesure/ADMIN_USER`; every `/lanesure/*` value becomes a setting when the container starts). A built-in password exists for running on your own laptop only: it is refused on any request that comes through a proxy or CDN, so it can never open the console on the public URL. The console warns until the password is changed in Settings; the new password is stored as a PBKDF2 hash. Sessions are signed HttpOnly cookies that last 7 days and survive restarts and redeploys, and sign-in locks for 5 minutes after 5 failures. The assistant itself, `/` and `POST /ask`, stays open with no login.
 
 - **Dashboard**: documents and chunks, providers connected, AI calls and spend today, which provider serves each job right now, and the scorecard with and without AI.
 - **AI Management**:

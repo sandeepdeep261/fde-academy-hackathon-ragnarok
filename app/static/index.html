@@ -81,13 +81,29 @@
   footer { max-width:880px; margin:0 auto 32px; padding:0 20px; font-size:12.5px; color:var(--muted); text-align:center; }
   footer a { color:var(--muted); }
   #role { display:none; }
+  /* guided tour */
+  #tourmask { position:fixed; inset:0; z-index:50; pointer-events:none; }
+  #tourhole { position:fixed; z-index:51; border-radius:14px; box-shadow:0 0 0 9999px rgba(8,18,32,.62); transition:all .3s ease; pointer-events:none;
+              outline:2px solid #7cc4ff; outline-offset:3px; }
+  #tourbox { position:fixed; z-index:52; width:340px; max-width:calc(100vw - 24px); background:var(--card); color:var(--ink); border-radius:14px;
+             padding:16px 18px 14px; box-shadow:0 12px 40px rgba(0,0,0,.3); transition:top .3s ease, left .3s ease; }
+  #tourbox .step { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.6px; font-weight:600; }
+  #tourbox h3 { margin:4px 0 6px; font-size:17px; }
+  #tourbox p { margin:0 0 12px; font-size:14.5px; color:var(--ink); line-height:1.5; }
+  #tourbox .dots { display:flex; gap:5px; margin-bottom:12px; } #tourbox .dots i { width:7px; height:7px; border-radius:50%; background:var(--line); }
+  #tourbox .dots i.on { background:var(--accent); width:18px; border-radius:4px; }
+  #tourbox .btns { display:flex; gap:8px; align-items:center; }
+  #tourbox .btns button { font:inherit; font-size:14px; font-weight:600; padding:7px 14px; border-radius:10px; cursor:pointer; border:1.5px solid var(--accent); }
+  #tourbox .next { background:var(--accent); color:#fff; } #tourbox .back { background:var(--card); color:var(--accent); }
+  #tourbox .skip { margin-left:auto; background:none !important; border:0 !important; color:var(--muted); font-weight:500 !important; padding:7px 4px !important; }
+
 </style>
 </head>
 <body>
 <header>
   <div class="bar">
     <div class="brand"><div class="logo">LS</div>LaneSure claims desk</div>
-    <nav><a href="/docs">API docs</a><a href="/admin">Admin console</a></nav>
+    <nav><a href="#" id="tourbtn">▶ Take the tour</a><a href="/docs">API docs</a><a href="/admin" id="adminlink">Admin console</a></nav>
   </div>
   <div class="hero">
     <h1>Ask anything about a claim, a policy or a rule</h1>
@@ -269,6 +285,60 @@ $("mic").onclick = async () => {
   };
   media.start(); $("mic").classList.add("rec"); $("status").textContent = "Recording… click again to stop";
 };
+
+// ---- guided tour: spotlights each part of the page; the answer steps run a real question
+const TOUR = [
+  {el:".hero", title:"Welcome to the LaneSure claims desk", text:"This assistant answers questions about claims, policies and rules from LaneSure's own documents and claims database. Every answer names its source. Let's take a 1-minute tour."},
+  {el:"#roles", title:"1. Who is asking", text:"Pick a role. It changes what the assistant may show: executives see phone numbers masked, managers see everything including SIU findings, customers see only their own claims."},
+  {el:".uid", title:"2. User ID", text:"Filled in for each role. A customer's ID decides which claims are theirs."},
+  {el:"#q", title:"3. Ask in your own words", text:"Type any question: a claim number, a garage, a city, a rule. Hinglish works too. Press Enter to ask."},
+  {el:"#chips", title:"4. Or try an example", text:"These examples change with the role. One click asks the question."},
+  {el:"#mic", title:"5. Ask by voice", text:"Click, speak your question, click again. Tick 'Read the answer aloud' to hear the reply."},
+  {el:"#out", title:"6. The answer", text:"Let's ask a real one: the payable amount on claim CL-26-0004501.", run:"Work out the payable amount on claim CL-26-0004501", role:"claims_executive"},
+  {el:"#value", title:"7. The short answer", text:"The key value first: an amount, a yes or no, a count or a role. A refused request shows a red 'Declined' instead."},
+  {el:".calc", alt:".answer", title:"8. The working", text:"Money is worked out in code from the policy wording, never guessed by AI: the sum, then the parts table with depreciation for each part."},
+  {el:".srcwrap", title:"9. Sources", text:"Every document and clause the answer used, so anyone can check it."},
+  {el:"#adminlink", title:"10. Admin console", text:"For the operations team: AI providers and fallbacks, a trace of each question, the data room, and a button that runs the official scorer. Personal data there is masked."},
+];
+let ti = -1;
+function tourEl(st) { return document.querySelector(st.el) || (st.alt && document.querySelector(st.alt)); }
+function tourEnd() { ti = -1; ["tourhole","tourbox"].forEach(id => $(id) && $(id).remove()); removeEventListener("resize", tourDraw); try { localStorage.setItem("lsTourDone", "1"); } catch (e) {} }
+async function tourGo(i) {
+  if (i < 0) return; if (i >= TOUR.length) return tourEnd();
+  ti = i; const st = TOUR[i];
+  if (st.run) {
+    $("speak").checked = false;
+    document.querySelector(`.role[data-role=${st.role}]`).click();
+    $("q").value = st.run; await ask(st.run);
+  }
+  if (!tourEl(st) || tourEl(st).offsetParent === null) return tourGo(i + 1);   // skip parts not on screen
+  tourEl(st).scrollIntoView({behavior:"smooth", block:"center"});
+  setTimeout(tourDraw, 350);
+}
+function tourDraw() {
+  if (ti < 0) return; const st = TOUR[ti], el = tourEl(st); if (!el) return;
+  let hole = $("tourhole"), box = $("tourbox");
+  if (!hole) { hole = document.createElement("div"); hole.id = "tourhole"; document.body.appendChild(hole); }
+  if (!box) { box = document.createElement("div"); box.id = "tourbox"; document.body.appendChild(box); }
+  const r = el.getBoundingClientRect(), pad = 8;
+  Object.assign(hole.style, {top:(r.top - pad) + "px", left:(r.left - pad) + "px", width:(r.width + 2*pad) + "px", height:(r.height + 2*pad) + "px"});
+  box.innerHTML = `<div class="dots">${TOUR.map((_, k) => `<i class="${k === ti ? "on" : ""}"></i>`).join("")}</div>
+    <h3>${st.title}</h3><p>${st.text}</p>
+    <div class="btns">${ti ? '<button class="back">Back</button>' : ""}<button class="next">${ti === TOUR.length - 1 ? "Finish" : "Next"}</button><button class="skip">Skip tour</button></div>`;
+  const bw = box.offsetWidth, bh = box.offsetHeight, vw = innerWidth, vh = innerHeight;
+  let top = r.bottom + 16, left = Math.min(Math.max(12, r.left), vw - bw - 12);
+  if (top + bh > vh - 12) top = r.top - bh - 16;
+  if (top < 12) top = Math.min(vh - bh - 12, Math.max(12, r.top + 12));
+  Object.assign(box.style, {top: top + "px", left: left + "px"});
+  box.querySelector(".next").onclick = () => tourGo(ti + 1);
+  box.querySelector(".skip").onclick = tourEnd;
+  const b = box.querySelector(".back"); if (b) b.onclick = () => tourGo(ti - 1);
+}
+addEventListener("scroll", () => ti >= 0 && tourDraw(), {passive:true});
+addEventListener("resize", tourDraw);
+addEventListener("keydown", e => { if (ti < 0) return; if (e.key === "Escape") tourEnd(); if (e.key === "ArrowRight") tourGo(ti + 1); if (e.key === "ArrowLeft" && ti) tourGo(ti - 1); });
+$("tourbtn").onclick = e => { e.preventDefault(); window.scrollTo(0, 0); tourGo(0); };
+try { if (!localStorage.getItem("lsTourDone") && !location.hash) setTimeout(() => tourGo(0), 600); } catch (e) {}
 </script>
 </body>
 </html>

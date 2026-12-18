@@ -43,3 +43,8 @@ def recent(n=50):
 
 def by_id(tid):
     return next((t for t in RECENT if t["id"] == tid), None)
+
+
+def current_id():
+    t = _current.get()
+    return t["id"] if t else None

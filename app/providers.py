@@ -44,7 +44,9 @@ LOCKED = {"ADMIN_TOKEN"}            # the console's own gate is set on the host,
 EXTRA_SECRETS = {"SIU_PDF_PASSWORD": "Opens the SIU file at ingestion: takes effect at the next restart"}
 MODELS_OFF = contextvars.ContextVar("models_off", default=False)   # scorecard "without AI": language models switched off
 
+USAGE = os.path.join(os.path.dirname(STATE), "usage.jsonl")
 _lock = threading.Lock()
+_usage_tl = threading.local()     # token counts reported by the last model call on this thread
 _health = {}   # provider id -> {"calls", "failures", "streak", "last_ms", "last_error", "open_until"}
 
 
@@ -208,12 +210,122 @@ def fetch_models(iid):
     except Exception as e:
         raise ValueError(f"could not list models: {type(e).__name__}: {str(e)[:120]}")
     rows = data.get("data", data.get("models", [])) if isinstance(data, dict) else data
-    ids = sorted({re.sub(r"^models/", "", (m.get("id") or m.get("name") or "") if isinstance(m, dict) else str(m)) for m in rows} - {""})[:2000]
+    meta = {}
+    for m in rows:
+        if not isinstance(m, dict):
+            m = {"id": str(m)}
+        mid = re.sub(r"^models/", "", m.get("id") or m.get("name") or "")
+        if not mid:
+            continue
+        pr = m.get("pricing") or {}
+        row = {"ctx": m.get("context_length") or m.get("context_window") or m.get("max_context_length"), "name": m.get("name") or mid}
+        try:   # OpenRouter publishes prices per token; we keep them per million tokens
+            row["in"], row["out"] = round(float(pr["prompt"]) * 1e6, 4), round(float(pr["completion"]) * 1e6, 4)
+        except (KeyError, TypeError, ValueError):
+            pass
+        meta[mid] = row
+    ids = sorted(meta)[:3000]
     with _lock:
         st = _read_state()
-        _save(models={**st.get("models", {}), iid: ids}, models_at={**st.get("models_at", {}), iid: int(time.time())})
+        _save(models={**st.get("models", {}), iid: ids}, models_at={**st.get("models_at", {}), iid: int(time.time())},
+              models_meta={**st.get("models_meta", {}), iid: {k: meta[k] for k in ids}})
         _reload()
     return ids
+
+
+# ------------------------------------------------------------------ models, prices, usage and cost
+def models_table(iid):
+    i = CONFIG["integrations"].get(iid)
+    if not i:
+        raise ValueError("no such integration")
+    st = _read_state()
+    meta, prices = st.get("models_meta", {}).get(iid, {}), st.get("prices", {}).get(iid, {})
+    names = list(dict.fromkeys([m for c in i.get("suggested", {}).values() for m in c] + list(prices) + i.get("models", [])))
+    used = {s["model"]: f"{SLOTS[n]} {c}" for c in CAPABILITIES for n, s in enumerate(CONFIG["pipelines"][c][:3]) if s.get("integration") == iid}
+    out = []
+    for m in names:
+        p = price_of(iid, m)
+        out.append({"model": m, "ctx": meta.get(m, {}).get("ctx"), "in": p[0], "out": p[1], "price_source": p[2],
+                    "free": p[0] == 0 and p[1] == 0 and p[2] != "unknown", "used_in": used.get(m), "fetched": m in meta})
+    return out
+
+
+def price_of(iid, model):
+    """(input, output) dollars per million tokens and where the price came from."""
+    i = CONFIG["integrations"].get(iid) or {}
+    if i.get("self_hosted") or model.endswith(":free"):
+        return 0.0, 0.0, "free"
+    st = _read_state()
+    p = st.get("prices", {}).get(iid, {}).get(model)
+    if p:
+        return float(p["in"]), float(p["out"]), "set in console"
+    m = st.get("models_meta", {}).get(iid, {}).get(model, {})
+    if "in" in m:
+        return m["in"], m["out"], "from the provider"
+    return 0.0, 0.0, "unknown"
+
+
+def set_price(iid, model, pin, pout):
+    if iid not in CONFIG["integrations"] or not model:
+        raise ValueError("unknown provider or model")
+    with _lock:
+        st = _read_state()
+        prices = st.get("prices", {})
+        prices.setdefault(iid, {})[model] = {"in": max(0.0, float(pin)), "out": max(0.0, float(pout))}
+        _save(prices=prices)
+
+
+_ledger = []
+
+
+def _load_ledger():
+    try:
+        with open(USAGE, encoding="utf-8") as f:
+            return [json.loads(l) for l in f.readlines()[-5000:] if l.strip()]
+    except OSError:
+        return []
+
+
+_ledger = _load_ledger()
+
+
+def _record(p, ok, ms, error=None):
+    tin, tout = getattr(_usage_tl, "tokens", (0, 0))
+    _usage_tl.tokens = (0, 0)
+    iid = p.get("integration") or ("local" if p.get("slot") == "open-source fallback" else "")
+    pin, pout, src = price_of(iid, p.get("model", "")) if iid and iid != "local" else (0.0, 0.0, "free")
+    if p.get("slot") == "open-source fallback":
+        pin, pout, src = 0.0, 0.0, "free"
+    row = {"at": time.time(), "cap": p["capability"], "provider": p["id"], "label": p.get("label"), "integration": iid,
+           "model": p.get("model") or p.get("kind"), "slot": p.get("slot"), "ok": ok, "ms": ms, "in": tin, "out": tout,
+           "cost": round((tin * pin + tout * pout) / 1e6, 6), "priced": src != "unknown", "error": (error or "")[:160],
+           "request": tr.current_id() if hasattr(tr, "current_id") else None}
+    with _lock:
+        _ledger.append(row)
+        del _ledger[:-5000]
+        try:
+            os.makedirs(os.path.dirname(USAGE), exist_ok=True)
+            with open(USAGE, "a", encoding="utf-8") as f:
+                f.write(json.dumps(row) + "\n")
+        except OSError:
+            pass
+
+
+def usage(limit=200):
+    rows = list(_ledger)
+    day = time.strftime("%Y-%m-%d")
+    today = [r for r in rows if time.strftime("%Y-%m-%d", time.localtime(r["at"])) == day]
+    def agg(rs):
+        calls = len(rs)
+        return {"calls": calls, "ok": sum(r["ok"] for r in rs), "failed": calls - sum(r["ok"] for r in rs),
+                "tokens_in": sum(r["in"] for r in rs), "tokens_out": sum(r["out"] for r in rs),
+                "cost": round(sum(r["cost"] for r in rs), 4), "unpriced": sum(1 for r in rs if r["ok"] and not r["priced"]),
+                "avg_ms": int(sum(r["ms"] for r in rs) / calls) if calls else None}
+    groups = {}
+    for r in rows:
+        groups.setdefault((r["cap"], r.get("label") or r["provider"]), []).append(r)
+    by = sorted([{"cap": c, "label": l, **agg(rs)} for (c, l), rs in groups.items()], key=lambda x: (-x["cost"], -x["calls"]))
+    return {"today": agg(today), "all": agg(rows), "by_provider": by, "recent": list(reversed(rows[-limit:]))}
 
 
 def models_of(iid):
@@ -427,17 +539,24 @@ def run(capability, payload, only=None):
                      last_error=f"{type(e).__name__}: {str(e)[:160]}")
             if h["streak"] >= FAIL_LIMIT:
                 h["open_until"] = time.time() + COOLDOWN
+            _record(p, False, ms, h["last_error"])
             tr.event("provider", capability=capability, provider=p["id"], outcome="failed", ms=ms, error=h["last_error"])
             print(f"provider {p['id']}: {h['last_error']}")
             continue
         ms = int((time.time() - t) * 1000)
         h.update(calls=h["calls"] + 1, streak=0, last_ms=ms, last_error=None, open_until=0)
+        _record(p, True, ms)
         tr.event("provider", capability=capability, provider=p["id"], model=p.get("model"), outcome="ok", ms=ms)
         return out, p["id"]
     return None, None
 
 
 # ------------------------------------------------------------------ adapters
+def _note_usage(resp):
+    u = getattr(resp, "usage", None)
+    _usage_tl.tokens = (getattr(u, "prompt_tokens", 0) or 0, getattr(u, "completion_tokens", 0) or 0) if u else (0, 0)
+
+
 def _openai(p, timeout=40):
     from openai import OpenAI
     return OpenAI(base_url=p["base_url"], api_key=_key(p), timeout=p.get("timeout", timeout), max_retries=0)
@@ -447,6 +566,7 @@ def llm_openai(p, payload):
     out = _openai(p).chat.completions.create(
         model=p["model"], temperature=0, max_tokens=min(payload.get("max_tokens", 900), p.get("max_tokens", 4000)),
         messages=[{"role": "system", "content": payload["system"]}, {"role": "user", "content": payload["user"]}])
+    _note_usage(out)
     return out.choices[0].message.content or ""
 
 
@@ -462,6 +582,7 @@ def ocr_vision(p, payload):
         messages=[{"role": "user", "content": [
             {"type": "text", "text": payload.get("prompt") or OCR_PROMPT},
             {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}}]}])
+    _note_usage(out)
     return out.choices[0].message.content or ""
 
 

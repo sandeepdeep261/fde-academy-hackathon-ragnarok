@@ -24,3 +24,5 @@ app/cache/secrets.local.json.tmp
 # Documents uploaded from the admin console
 data/documents/90_Uploaded/
 app/cache/score_*.json
+app/cache/admin_auth.json
+app/cache/usage.jsonl

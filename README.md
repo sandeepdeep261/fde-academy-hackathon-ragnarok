@@ -68,14 +68,19 @@ flowchart LR
 
 ### Admin console (`/admin`)
 
-A light, product-style console for the team that would run the assistant. Viewing is open; every change needs `ADMIN_TOKEN`, so the public URL is safe.
+An admin cockpit for the team that would run the assistant, at `/admin`. It has a sign-in page: the default user is `admin` with the password `LaneSure@2026`, or `ADMIN_USER` and `ADMIN_PASSWORD` set on the server. The console warns until the password is changed in Settings; the new password is stored as a PBKDF2 hash. Sessions are HttpOnly cookies that last 12 hours, and sign-in locks for 5 minutes after 5 failures. The assistant itself, `/` and `POST /ask`, stays open with no login.
 
-- **Overview**: documents and chunks indexed, integrations connected, which provider answers each job right now, and the scorecard with and without AI.
-- **Integrations**: the AI services the assistant may call: OpenRouter, Groq, OpenAI, Anthropic Claude, DeepSeek, Gemini, Mistral, Together, xAI and a self-hosted Ollama, plus any custom OpenAI-compatible endpoint. Save a key (write-only: never shown again, only whether it is set and where from) and it is used at once; **Fetch models** asks the service which models it offers.
-- **AI pipelines**: per job (language model, OCR, speech to text, text to speech) choose primary, secondary and tertiary services and models; then the open-source engines on our own server take over: Qwen2.5 1.5B through Ollama for answers, PaddleOCR models (RapidOCR) and Tesseract for reading, faster-whisper for listening, Kokoro-82M for speaking. Last of all, the rules engine and an extractive answer, which need no model. Each provider has a Test button, call and failure counts and a circuit breaker.
+- **Dashboard**: documents and chunks, providers connected, AI calls and spend today, which provider serves each job right now, and the scorecard with and without AI.
+- **AI Management**:
+  - **Pipeline**: for chat and for OCR, choose primary, secondary and tertiary providers and models. After those come the open-source engines on our own server (Qwen2.5 1.5B through Ollama; PaddleOCR models and Tesseract), then the rules engine, which needs no model. Failing or paused stages are shown as alerts, and each stage has Test, an on/off switch, call counts and a circuit breaker.
+  - **Providers**: OpenRouter, Groq, OpenAI, Anthropic Claude, DeepSeek, Gemini, Mistral, Together, xAI, Ollama, plus any custom OpenAI-compatible endpoint. Keys are write-only: never shown again, only whether they are set. **Fetch models** lists what the provider offers.
+  - **Models**: every model with context size and price per million tokens. OpenRouter prices come in with the model list; other prices are set here.
+  - **Traces**: every AI call, with provider, model, stage, latency, tokens, cost and the error if it failed.
+  - **Costs**: spend today and in total, tokens, failure rate and latency, by provider and model.
+- **Integrations**: voice in and out, Groq first, then faster-whisper and Kokoro on our server, then the browser's own speech. It also lists the data sources: the claims database (read-only, with row counts), the document repository and the search models.
 - **Data room**: every file with the reader that read it, its type, status, version, dates and region, and its chunks. **Upload** a PDF, Word, Excel, CSV, Markdown, image or audio file and it is read, classified and searchable in about a minute, with no redeploy.
 - **Retrieval lab**: one question through keyword search, hybrid search and the full pipeline side by side.
-- **Traces**: for each question, the route it took, every provider tried (and which fell over), the answer and its sources.
+- **Conversations**: for each question, the route it took, every provider tried (and which fell over), the answer and its sources.
 - **Evaluation**: the kit's scorer run with the AI pipeline on and with it off, side by side and scenario by scenario, plus the retrieval measurements.
 
 ## Run it on your laptop
@@ -98,7 +103,7 @@ python eval/retrieval_stages.py          # recall at 1 and 5 by retrieval stage 
 python eval/payable_check.py             # the payable engine against every amount recorded in the database
 ```
 
-Deployed (the live URL above): AWS EC2 `m7i-flex.large` (2 vCPU, 8 GB) in Sydney behind CloudFront for HTTPS, which the voice page's microphone needs. The instance builds this Dockerfile from `main`; `ADMIN_TOKEN` comes from SSM Parameter Store (`/lanesure/*`, SecureString) through an instance role; provider keys are pasted into `/admin` and kept on a host folder mounted into the container. No key is in the repository, the image or the instance settings. Port 80 accepts traffic only from CloudFront.
+Deployed (the live URL above): AWS EC2 `m7i-flex.large` (2 vCPU, 8 GB) in Sydney behind CloudFront for HTTPS, which the voice page's microphone needs. The instance builds this Dockerfile from `main`; secrets come from SSM Parameter Store (`/lanesure/*`, SecureString) through an instance role; provider keys are pasted into `/admin` and kept on a host folder mounted into the container. No key is in the repository, the image or the instance settings. Port 80 accepts traffic only from CloudFront.
 
 Or deploy on Google Cloud Run, from Cloud Shell:
 

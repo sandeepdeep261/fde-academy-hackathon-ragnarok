@@ -31,7 +31,8 @@ if os.path.exists(_ENV):
                 os.environ[_k] = _v
 
 from fastapi import Body, FastAPI, UploadFile, File, Header, HTTPException
-from fastapi.responses import HTMLResponse, Response
+from fastapi import Request
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel
 
 import claims as cl
@@ -906,16 +907,135 @@ def tts(req: Speak):
 
 
 # ================================================================ admin API (the console lives at /admin)
-def _admin(token):
-    """Only changing provider settings needs ADMIN_TOKEN, so a visitor cannot switch the live assistant's models off."""
+# ---- admin sign-in: the console needs a signed-in administrator; /ask and the voice page stay open
+import contextvars
+import hashlib
+import secrets as _secrets
+
+ADMIN_OK = contextvars.ContextVar("admin_ok", default=False)
+AUTH_FILE = os.path.join(os.path.dirname(providers.STATE), "admin_auth.json")
+DEFAULT_USER = os.environ.get("ADMIN_USER", "admin")
+DEFAULT_PASSWORD = os.environ.get("ADMIN_PASSWORD", "LaneSure@2026")
+SESSION_HOURS = 12
+SESSIONS = {}      # session token -> {"user", "expires"}
+_login_fails = {}  # client ip -> [timestamps]
+OPEN_ADMIN_API = {"/admin/api/login", "/admin/api/logout", "/admin/api/me"}
+
+
+def _pw_hash(pw, salt):
+    return hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(salt), 200_000).hex()
+
+
+def _auth_record():
+    try:
+        return json.load(open(AUTH_FILE, encoding="utf-8"))
+    except (OSError, ValueError):
+        return None   # never changed: the default credentials apply
+
+
+def _check_login(user, pw):
+    rec = _auth_record()
+    if rec:
+        return hmac.compare_digest(user, rec["user"]) and hmac.compare_digest(_pw_hash(pw, rec["salt"]), rec["hash"])
+    return hmac.compare_digest(user, DEFAULT_USER) and hmac.compare_digest(pw, DEFAULT_PASSWORD)
+
+
+def _session(request):
+    tok = request.cookies.get("ls_admin", "")
+    s = SESSIONS.get(tok)
+    if s and s["expires"] > time.time():
+        return s
+    SESSIONS.pop(tok, None)
+    return None
+
+
+def _token_ok(token):
     want = os.environ.get("ADMIN_TOKEN", "")
-    if not want or not hmac.compare_digest(token or "", want):
-        raise HTTPException(status_code=403, detail="admin token required to change settings")
+    return bool(want) and hmac.compare_digest(token or "", want)
+
+
+@app.middleware("http")
+async def admin_gate(request: Request, call_next):
+    """Every console API call needs a signed-in session (or ADMIN_TOKEN, for scripts)."""
+    path = request.url.path
+    if path.startswith("/admin/api/") and path not in OPEN_ADMIN_API:
+        if not (_session(request) or _token_ok(request.headers.get("x-admin-token"))):
+            return JSONResponse({"detail": "sign in required"}, status_code=401)
+        ADMIN_OK.set(True)
+    return await call_next(request)
+
+
+class Login(BaseModel):
+    username: str
+    password: str
+
+
+@app.post("/admin/api/login")
+def admin_login(body: Login, request: Request):
+    ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "?").split(",")[0].strip()
+    recent = [t for t in _login_fails.get(ip, []) if time.time() - t < 300]
+    if len(recent) >= 5:
+        raise HTTPException(status_code=429, detail="too many attempts: wait 5 minutes")
+    if not _check_login(body.username.strip(), body.password):
+        _login_fails[ip] = recent + [time.time()]
+        raise HTTPException(status_code=401, detail="wrong username or password")
+    _login_fails.pop(ip, None)
+    tok = _secrets.token_urlsafe(32)
+    SESSIONS[tok] = {"user": body.username.strip(), "expires": time.time() + SESSION_HOURS * 3600}
+    https = (request.headers.get("cloudfront-forwarded-proto") or request.headers.get("x-forwarded-proto") or request.url.scheme) == "https"
+    r = JSONResponse({"user": body.username.strip(), "default_password": _auth_record() is None})
+    r.set_cookie("ls_admin", tok, max_age=SESSION_HOURS * 3600, httponly=True, samesite="strict", secure=https, path="/")
+    return r
+
+
+@app.post("/admin/api/logout")
+def admin_logout(request: Request):
+    SESSIONS.pop(request.cookies.get("ls_admin", ""), None)
+    r = JSONResponse({"ok": True})
+    r.delete_cookie("ls_admin", path="/")
+    return r
+
+
+@app.get("/admin/api/me")
+def admin_me(request: Request):
+    s = _session(request)
+    if not s:
+        raise HTTPException(status_code=401, detail="sign in required")
+    return {"user": s["user"], "default_password": _auth_record() is None}
+
+
+class NewPassword(BaseModel):
+    current: str
+    new: str
+    username: str = ""
+
+
+@app.post("/admin/api/password")
+def admin_password(body: NewPassword, request: Request):
+    s = _session(request)
+    if not s or not _check_login(s["user"], body.current):
+        raise HTTPException(status_code=403, detail="current password is wrong")
+    if len(body.new) < 10:
+        raise HTTPException(status_code=400, detail="use at least 10 characters")
+    user = (body.username or s["user"]).strip()
+    salt = _secrets.token_hex(16)
+    os.makedirs(os.path.dirname(AUTH_FILE), exist_ok=True)
+    fd = os.open(AUTH_FILE + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump({"user": user, "salt": salt, "hash": _pw_hash(body.new, salt)}, f)
+    os.replace(AUTH_FILE + ".tmp", AUTH_FILE)
+    SESSIONS.clear()   # every session signs in again with the new password
+    return {"ok": True}
+
+
+def _admin(token):
+    """Changing anything needs a signed-in administrator (the gate above) or ADMIN_TOKEN."""
+    if not (ADMIN_OK.get() or _token_ok(token)):
+        raise HTTPException(status_code=403, detail="sign in required")
 
 
 def _is_admin(token):
-    want = os.environ.get("ADMIN_TOKEN", "")
-    return bool(want) and hmac.compare_digest(token or "", want)
+    return ADMIN_OK.get() or _token_ok(token)
 
 
 RESTRICTED = re.compile(r"SIU", re.I)   # files shown only to Claims Managers (Manual 10.3)
@@ -947,7 +1067,7 @@ def _throttle(key, seconds):
 @app.get("/admin/api/providers")
 def admin_providers():
     return {"capabilities": providers.CAPABILITIES, "providers": [providers.status(p) for p in providers.providers()],
-            "writable": bool(os.environ.get("ADMIN_TOKEN"))}
+            "writable": True}
 
 
 @app.post("/admin/api/providers/reset")
@@ -960,7 +1080,7 @@ def admin_reset_providers(x_admin_token: str = Header(default="")):
 # ---- integrations: the AI services the assistant can call
 @app.get("/admin/api/integrations")
 def admin_integrations():
-    return {"integrations": providers.integrations(), "writable": bool(os.environ.get("ADMIN_TOKEN"))}
+    return {"integrations": providers.integrations(), "writable": True}
 
 
 @app.post("/admin/api/integrations")
@@ -1000,10 +1120,56 @@ def admin_models(iid: str):
     return {"models": providers.models_of(iid)}
 
 
+# ---- data sources the assistant reads (shown on the Integrations page)
+@app.get("/admin/api/sources")
+def admin_sources():
+    tables = []
+    try:
+        for (name,) in CON.execute("select name from sqlite_master where type='table' order by name").fetchall():
+            tables.append({"table": name, "rows": CON.execute(f'select count(*) from "{name}"').fetchone()[0]})
+    except Exception as e:
+        tables = [{"table": f"unavailable: {type(e).__name__}", "rows": 0}]
+    return {"database": {"engine": "SQLite", "mode": "read-only (mode=ro)", "tables": tables},
+            "documents": {"files": len(DOCS), "chunks": len(CHUNKS), "uploads_folder": "data/documents/90_Uploaded"},
+            "search": {"keyword": "BM25 with a claims glossary", "embeddings": os.environ.get("EMBED_MODEL", "BAAI/bge-small-en-v1.5") if R.emb is not None else "off",
+                       "reranker": os.environ.get("RERANK_MODEL", "BAAI/bge-reranker-base") if R.reranker is not None else "off"}}
+
+
+# ---- models, prices, usage and cost
+@app.get("/admin/api/models/{iid}")
+def admin_models_table(iid: str):
+    try:
+        return {"models": providers.models_table(iid)}
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+class Price(BaseModel):
+    model: str
+    input: float
+    output: float
+
+
+@app.put("/admin/api/models/{iid}/price")
+def admin_set_price(iid: str, body: Price, x_admin_token: str = Header(default="")):
+    _admin(x_admin_token)
+    try:
+        providers.set_price(iid, body.model, body.input, body.output)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"models": providers.models_table(iid)}
+
+
+@app.get("/admin/api/usage")
+def admin_usage(limit: int = 200):
+    """AI calls: provider, model, latency, tokens and cost, per call and in total."""
+    return providers.usage(min(max(limit, 1), 1000))
+
+
 # ---- pipelines: which service and model does each job, in what order
 @app.get("/admin/api/pipelines")
 def admin_pipelines():
-    return {"pipelines": providers.pipelines(), "writable": bool(os.environ.get("ADMIN_TOKEN"))}
+    return {"pipelines": providers.pipelines(), "writable": True}
 
 
 @app.put("/admin/api/pipelines/{cap}")
@@ -1032,7 +1198,7 @@ class KeyIn(BaseModel):
 @app.get("/admin/api/keys")
 def admin_keys():
     """Which keys are set and where from. Values never leave the server, to anyone."""
-    return {"keys": providers.secrets_status(), "writable": bool(os.environ.get("ADMIN_TOKEN"))}
+    return {"keys": providers.secrets_status(), "writable": True}
 
 
 @app.put("/admin/api/keys/{name}")

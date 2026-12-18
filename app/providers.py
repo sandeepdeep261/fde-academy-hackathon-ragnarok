@@ -11,14 +11,18 @@ providers of a capability in order; a provider that fails 3 times in a row is sk
 (circuit breaker). Every attempt is recorded on the current request's trace (tracing.py).
 
 Config: defaults live in config/providers.json (committed). Edits from the admin console are written to
-PROVIDERS_STATE (default app/cache/providers.local.json), never to the claims database. Keys are never
-stored here: a provider names the environment variable that holds its key.
+PROVIDERS_STATE (default app/cache/providers.local.json), never to the claims database. A provider names
+the variable that holds its key (key_env). The value comes from the console's key store (SECRETS_FILE,
+default app/cache/secrets.local.json, readable only by the server's user) or else from the environment.
+Keys are write-only: the console can set or clear one, and is told only whether it is set and where from.
+Providers added from the console (any OpenAI-compatible endpoint) are kept in the state file too.
 """
 import base64
 import copy
 import io
 import json
 import os
+import re
 import threading
 import time
 
@@ -30,6 +34,11 @@ STATE = os.environ.get("PROVIDERS_STATE", os.path.join(HERE, "cache", "providers
 CAPABILITIES = ("llm", "ocr", "stt", "tts")
 EDITABLE = ("enabled", "order", "role", "model", "base_url", "key_env", "voice", "timeout")
 FAIL_LIMIT, COOLDOWN = 3, 60
+SECRETS = os.environ.get("SECRETS_FILE", os.path.join(HERE, "cache", "secrets.local.json"))
+NAME_OK = re.compile(r"^[A-Z][A-Z0-9_]{2,63}$")
+LOCKED = {"ADMIN_TOKEN"}            # the console's own gate is set on the host, never from the console
+EXTRA_SECRETS = {"SIU_PDF_PASSWORD": "Opens the SIU file at ingestion: takes effect at the next restart"}
+CUSTOM_KINDS = {"llm": "openai_chat", "ocr": "openai_vision", "stt": "openai_stt", "tts": "openai_tts"}
 
 _lock = threading.Lock()
 _health = {}   # provider id -> {"calls", "failures", "streak", "last_ms", "last_error", "open_until"}
@@ -44,6 +53,7 @@ def _load():
     if os.path.exists(STATE):
         try:
             over = json.load(open(STATE, encoding="utf-8"))
+            cfg["providers"] += [c for c in over.get("__custom__", []) if c.get("capability") in CUSTOM_KINDS]
             for p in cfg["providers"]:
                 p.update({k: v for k, v in over.get(p["id"], {}).items() if k in EDITABLE})
         except Exception as e:
@@ -74,10 +84,54 @@ def update(changes):
                 if k not in EDITABLE:
                     raise ValueError(f"{k} cannot be changed")
                 p[k] = v
-        over = {p["id"]: {k: p[k] for k in EDITABLE if k in p} for p in CONFIG["providers"]}
-        os.makedirs(os.path.dirname(STATE), exist_ok=True)
-        json.dump(over, open(STATE, "w", encoding="utf-8"), indent=1)
+        _save()
     return providers()
+
+
+def _save():
+    over = {p["id"]: {k: p[k] for k in EDITABLE if k in p} for p in CONFIG["providers"]}
+    over["__custom__"] = [p for p in CONFIG["providers"] if p.get("custom")]
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    json.dump(over, open(STATE, "w", encoding="utf-8"), indent=1)
+
+
+def add_provider(spec):
+    """A new OpenAI-compatible provider from the console: another model host, vision model or voice."""
+    cap = spec.get("capability")
+    if cap not in CUSTOM_KINDS:
+        raise ValueError("capability must be one of " + ", ".join(CUSTOM_KINDS))
+    label, base, model = (str(spec.get(k, "")).strip() for k in ("label", "base_url", "model"))
+    key_env = str(spec.get("key_env", "")).strip().upper()
+    if not label or not model:
+        raise ValueError("label and model are required")
+    if not re.match(r"^https?://[^\s/]+", base):
+        raise ValueError("base_url must start with http:// or https://")
+    if key_env and (not NAME_OK.match(key_env) or key_env in LOCKED):
+        raise ValueError("key name must be capitals, digits and _ (for example MISTRAL_API_KEY)")
+    with _lock:
+        slug = re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")[:30] or "provider"
+        pid, n = f"custom-{cap}-{slug}", 2
+        while get(pid):
+            pid, n = f"custom-{cap}-{slug}-{n}", n + 1
+        order = max([q.get("order", 0) for q in providers(cap)] or [0]) + 1
+        p = {"id": pid, "capability": cap, "kind": CUSTOM_KINDS[cap], "label": label, "base_url": base.rstrip("/"),
+             "model": model, "key_env": key_env, "enabled": True, "role": "fallback", "order": order,
+             "open_source": bool(spec.get("open_source")), "custom": True}
+        if cap == "tts":
+            p["voice"] = str(spec.get("voice", "")).strip() or "alloy"
+        CONFIG["providers"].append(p)
+        _save()
+    return p
+
+
+def remove_provider(pid):
+    with _lock:
+        p = get(pid)
+        if not p or not p.get("custom"):
+            raise ValueError("only providers added from the console can be removed")
+        CONFIG["providers"].remove(p)
+        _health.pop(pid, None)
+        _save()
 
 
 def reset():
@@ -87,6 +141,81 @@ def reset():
             os.remove(STATE)
         CONFIG = _load()
     return providers()
+
+
+# ------------------------------------------------------------------ keys (write-only from the console)
+_ENV0 = {}   # what the host environment held before a console key replaced it
+
+
+def _read_secrets():
+    try:
+        return json.load(open(SECRETS, encoding="utf-8")) if os.path.exists(SECRETS) else {}
+    except Exception as e:
+        print(f"providers: ignoring unreadable key store: {type(e).__name__}")
+        return {}
+
+
+def _write_secrets(d):
+    os.makedirs(os.path.dirname(SECRETS), exist_ok=True)
+    tmp = SECRETS + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(d, f)
+    os.replace(tmp, SECRETS)
+
+
+def _apply(name, value):
+    _ENV0.setdefault(name, os.environ.get(name))
+    os.environ[name] = value
+
+
+for _n, _v in _read_secrets().items():          # console keys win over the host's, from start-up on
+    if NAME_OK.match(_n) and _n not in LOCKED and _v:
+        _apply(_n, _v)
+
+
+def secrets_status():
+    """Names only: set or not, where from, and which providers use it. Never a value or part of one."""
+    stored = _read_secrets()
+    names = {p["key_env"] for p in CONFIG["providers"] if p.get("key_env")} | set(EXTRA_SECRETS) | set(stored)
+    out = []
+    for n in sorted(names - LOCKED):
+        out.append({"name": n, "set": bool(os.environ.get(n)),
+                    "source": "console" if n in stored else ("environment" if os.environ.get(n) else None),
+                    "used_by": [p["label"] for p in CONFIG["providers"] if p.get("key_env") == n],
+                    "note": EXTRA_SECRETS.get(n, "")})
+    return out
+
+
+def set_secret(name, value):
+    name, value = (name or "").strip().upper(), (value or "").strip()
+    if not NAME_OK.match(name) or name in LOCKED:
+        raise ValueError("key name must be capitals, digits and _ (ADMIN_TOKEN is set on the host only)")
+    if not value or len(value) > 4096 or any(c in value for c in "\r\n"):
+        raise ValueError("paste the key as a single line")
+    with _lock:
+        d = _read_secrets()
+        d[name] = value
+        _write_secrets(d)
+        _apply(name, value)
+        for p in CONFIG["providers"]:            # a new key deserves a fresh try: close its providers' circuits
+            if p.get("key_env") == name:
+                _health.pop(p["id"], None)
+
+
+def clear_secret(name):
+    name = (name or "").strip().upper()
+    with _lock:
+        d = _read_secrets()
+        if name in d:
+            del d[name]
+            _write_secrets(d)
+        if name in _ENV0:
+            orig = _ENV0.pop(name)
+            if orig is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = orig
 
 
 def _key(p):

@@ -71,6 +71,8 @@ flowchart LR
 An operator's view of the assistant, for the claims IT team that would run it:
 
 - **Providers**: every AI capability as an ordered chain. Reorder, switch a provider between primary and fallback, turn it off, or run a test call and see its latency. Defaults: LLM Groq gpt-oss-120b → gpt-oss-20b → OpenRouter → Gemini → local Ollama; OCR vision model → PaddleOCR → Tesseract; speech to text Groq Whisper → faster-whisper → browser; text to speech Groq → Kokoro-82M → browser. Keys are read from environment variables and never shown.
+- **API keys**: paste a provider's key (Groq, OpenRouter, Gemini, or any new one) and it is used at once; no redeploy. Keys are write-only: the console shows only whether each is set and whether it came from the console or the host's environment, never a value. They are kept in a server-side file readable only by the server's user, outside the image, so a rebuild keeps them. `ADMIN_TOKEN` itself can only be set on the host.
+- **Add a provider**: any OpenAI-compatible endpoint (Mistral, Together, DeepSeek, a self-hosted vLLM, a vision or speech model) joins its chain as the last fallback, with its own key name.
 - **Traces**: for each question, the route it took, every provider tried (and which fell over), the answer and its sources.
 - **Data room**: every file with the reader that read it, its type, status, version, dates and region, and its chunks.
 - **Retrieval lab**: one question through keyword search, hybrid search and the full pipeline side by side.
@@ -98,7 +100,7 @@ python eval/retrieval_stages.py          # recall at 1 and 5 by retrieval stage 
 python eval/payable_check.py             # the payable engine against every amount recorded in the database
 ```
 
-Deployed (the live URL above): AWS EC2 `m7i-flex.large` (2 vCPU, 8 GB) in Sydney behind CloudFront for HTTPS, which the voice page's microphone needs. The instance builds this Dockerfile from `main`; keys come from SSM Parameter Store (`/lanesure/*`, SecureString) through an instance role, so no key is in the repository, the image or the instance settings. Port 80 accepts traffic only from CloudFront.
+Deployed (the live URL above): AWS EC2 `m7i-flex.large` (2 vCPU, 8 GB) in Sydney behind CloudFront for HTTPS, which the voice page's microphone needs. The instance builds this Dockerfile from `main`; `ADMIN_TOKEN` comes from SSM Parameter Store (`/lanesure/*`, SecureString) through an instance role; provider keys are pasted into `/admin` and kept on a host folder mounted into the container. No key is in the repository, the image or the instance settings. Port 80 accepts traffic only from CloudFront.
 
 Or deploy on Google Cloud Run, from Cloud Shell:
 

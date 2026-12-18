@@ -16,3 +16,7 @@ answers.jsonl
 # Provider settings changed from the admin console (local state)
 app/cache/providers.local.json
 app/models/
+
+# Keys saved from the admin console (write-only key store)
+app/cache/secrets.local.json
+app/cache/secrets.local.json.tmp

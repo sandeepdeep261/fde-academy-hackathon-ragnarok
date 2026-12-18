@@ -121,7 +121,7 @@ gcloud run deploy fde-academy-hackathon-ragnarok --source . --region asia-south1
 
 | Test | Result |
 |---|---|
-| RAGnarök scenarios, from [SCORECARD.md](SCORECARD.md) | **108 of 110** checked with the free model, 103 without any model; plus voice (D9, in the video) |
+| RAGnarök scenarios, from [SCORECARD.md](SCORECARD.md) | **108 of 110** checked with the free model, 107 without any model (110 with the SIU password set); plus voice (D9, in the video) |
 | Payable engine vs amounts recorded in the database | 815 of 815 match to the rupee |
 | Retrieval recall at 5, our 40 questions | 92% (starter design: 70%) |
 | Retrieval by stage, our 30-question set | recall@5: BM25 90% → hybrid 97% → with reranker 93%; recall@1: 53% → 47% → 60% |

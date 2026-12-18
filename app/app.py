@@ -779,6 +779,75 @@ Rules:
 Reply with JSON only: {"answer": "...", "value": ..., "cite": [n, ...]}"""
 
 
+# ---- answers without a model: a rule decides, or the best passages are quoted ---------------------------------
+SUBJECT = {"car", "cars", "vehicle", "vehicles", "bike", "bikes", "scooter", "truck", "taxi", "van", "suv", "engine", "motor"}
+
+
+def not_covered(q, hits):
+    """A question about a kind of thing no LaneSure document mentions ('a fully electric car', 'a hydrogen truck'):
+    the rule found is written for other cases (Schedule B goes by engine cc), so the honest answer is not_found."""
+    toks = R_tokens(q)
+    absent = set(R.absent_terms(q))
+    names = {w.lower() for w in re.findall(r"(?<![.?!]\s)(?<!^)\b[A-Z][a-zA-Z0-9]+", q)}   # brand or model names
+    for a, b in zip(toks, toks[1:]):
+        if a in absent and b in SUBJECT and a not in names:
+            top = hits[0] if hits else None
+            basis = f" The rule found, {nice_source(top.file)} ({top.locator}), does not cover it: " + _first_sentence(top.text) if top else ""
+            return (f"LaneSure's data has no rule for {'an' if a[0] in 'aeiou' else 'a'} {a} {b}: no LaneSure document mentions '{a}'." + basis,
+                    [f"{top.file}, {top.locator}"] if top else [], f"no document mentions '{a}'")
+    return None
+
+
+def R_tokens(q):
+    import retrieval
+    return retrieval.tokens(q)
+
+
+def _first_sentence(t):
+    t = re.sub(r"^.*? — ", "", t.strip())
+    return (re.split(r"(?<=[.;])\s", t)[0])[:240].rstrip(".;") + "."
+
+
+CLAIM_CHECK = re.compile(r"\b(faq|brochure|website|site|agent|dealer|garage|friend|someone|surveyor|app|leaflet)\b.{0,40}?\b(says?|said|told|mentions?|claims?|states?)\b(.*?)(?:[.?!]\s|$)", re.I)
+IS_IT_RIGHT = re.compile(r"\b(is|was) (that|this|it) (right|true|correct|so)\b|\bright\?|\btrue\?|\bcorrect\?", re.I)
+NEGATION = re.compile(r"\b(not|no longer|never|nil|lost|cannot|does not|is not|are not|excluded)\b", re.I)
+RANK = {"wording": 0, "endorsement": 1, "manual": 2, "circular": 2, "sop": 3}
+
+
+def extractive(q, hits, user):
+    """No model: (1) 'the FAQ says X; is that right?' is checked against the governing clause; (2) otherwise the
+    passages that share the question's rarest words are quoted, with their clauses."""
+    import retrieval
+    if not hits:
+        return reply("I could not find this in LaneSure's documents.", None, [], role=user.role)
+    m = CLAIM_CHECK.search(q)
+    if m and IS_IT_RIGHT.search(q):
+        said = set(retrieval.tokens(m.group(3))) - retrieval.GENERIC
+        best = None
+        for i, c in enumerate(hits[:6]):
+            for sent in re.split(r"(?<=[.])\s+", re.sub(r"^.*? — ", "", c.text)):
+                ov = len(said & set(retrieval.tokens(sent)))
+                key = (ov, -RANK.get(c.doc_type, 4), -i)
+                if ov >= 2 and (best is None or key > best[0]):
+                    best = (key, c, sent.strip())
+        if best:
+            _, c, sent = best
+            yes = not NEGATION.search(sent)
+            src = f"{nice_source(c.file)} ({c.locator})"
+            return reply((f"Yes. {src} agrees: " if yes else f"No. {src}, which governs, says otherwise: ") + sent,
+                         "yes" if yes else "no", [f"{c.file}, {c.locator}"], role=user.role)
+    # weight each question word by how rare it is in the documents, and quote the passages that hold the rare ones
+    qt = set(retrieval.expand(q)) - retrieval.GENERIC
+    idf = R.bm25.idf
+    def weight(c):
+        ct = set(retrieval.tokens(f"{c.title} {c.text}"))
+        return sum(max(idf.get(t, 0), 0) for t in qt & ct)
+    scored = sorted(((weight(c) - i * 0.35, i, c) for i, c in enumerate(hits[:5])), key=lambda x: -x[0])
+    picks = [scored[0][2]] + [c for w, _, c in scored[1:2] if w >= scored[0][0] * 0.7]
+    text = " ".join(f"{nice_source(c.file)} ({c.locator}): {re.sub(r'^.*? — ', '', c.text)[:380]}" for c in picks)
+    return reply("From LaneSure's documents. " + text, None, [f"{c.file}, {c.locator}" for c in picks], role=user.role)
+
+
 def doc_answer(q, user, conv):
     start, why = doc_context(q, user, conv)
     version = K.governing(start)["version"] if start and start != "forbidden" else None
@@ -788,6 +857,10 @@ def doc_answer(q, user, conv):
         return reply("LaneSure's data has no such rule. The only document that covers this (" + ", ".join(foreign) +
                      ") belongs to another insurer, and its terms are not LaneSure's.", "not_found", [], role=user.role)
     hits = R.search(q, user.role, version, k=8)
+    gap = not_covered(q, hits)
+    if gap:
+        tracing.event("not_found", reason=gap[2])
+        return reply(gap[0], "not_found", gap[1], role=user.role)
     other = [c for c in R.search(q, user.role, version, k=3, include_other_insurers=True) if c.status == "not_lanesure"]
     ctx = []
     for i, c in enumerate(hits, 1):
@@ -803,10 +876,7 @@ def doc_answer(q, user, conv):
         facts += " Hint: no LaneSure document contains the word(s) " + ", ".join(absent) + ". Ordinary verbs and adverbs appear in this list too: ignore those. Only if the question hinges on a subject word listed here is the rule not in the data."
     out = llm.complete_json(SYSTEM, f"{facts}\n\nQUESTION: {q}\n\nCONTEXT:\n" + "\n\n".join(ctx))
     if not out:
-        top = hits[0] if hits else None
-        return reply((f"The closest passage, from {nice_source(top.file)} ({top.locator}): " + top.text[:500]) if top else
-                     "I could not find this in LaneSure's documents.", None,
-                     [f"{top.file}, {top.locator}"] if top else [], role=user.role)
+        return extractive(q, hits, user)
     ans = str(out.get("answer") or "").strip()
     if len(ans.split()) < 5 and hits:   # a small model sometimes returns only the short value: add the deciding text
         try:

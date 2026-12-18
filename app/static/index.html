@@ -547,7 +547,7 @@ const TOUR_HI = [
   ["5. या कोई उदाहरण चुनें", "ये भूमिका के साथ बदलते हैं। एक क्लिक में सवाल पूछा जाता है।"],
   ["6. जवाब", "चलिए एक असली सवाल पूछते हैं: क्लेम CL-26-0004501 पर कितनी रकम मिलेगी।"],
   ["7. छोटा जवाब", "सबसे पहले मुख्य जवाब: रकम, हाँ या ना, गिनती या भूमिका। मना किए गए अनुरोध पर लाल 'अस्वीकार' दिखता है।"],
-  ["8. हिसाब", "पैसों का हिसाब कोड में पॉलिसी के नियमों से होता है, AI अंदाज़ा नहीं लगाता।"],
+  ["8. हिसाब", "पैसों का हिसाब कोड में पॉलिसी के नियमों से होता है, AI अंदाज़ा नहीं लगाता: पहले जोड़-घटाव, फिर हर पार्ट का डेप्रिसिएशन।"],
   ["9. स्रोत", "जवाब में इस्तेमाल हुआ हर दस्तावेज़ और क्लॉज़, ताकि कोई भी जाँच सके। 'सुनें' जवाब पढ़कर सुनाता है।"],
   ["10. एडमिन कॉकपिट", "ऑपरेशन टीम के लिए: AI प्रोवाइडर, खर्च, हर सवाल का ट्रेस, डेटा रूम और आधिकारिक स्कोरर।"]];
 let ti = -1;
@@ -558,6 +558,7 @@ async function tourGo(i) {
   if (i < 0) return; if (i >= TOUR.length) return tourEnd();
   ti = i; const st = TOUR[i];
   if (st.run) { if ($("role").value !== st.role) switchRole(st.role); $("tourbox") && ($("tourbox").style.opacity = .5); await ask(LANG === "hi" ? HI.EX.claims_executive[0] : st.run); $("tourbox") && ($("tourbox").style.opacity = 1); }
+  if (st.el === ".calc") { const d = [...document.querySelectorAll(".thread.on details.orig")].pop(); if (d) d.open = true; }
   const el = tourEl(st);
   if (!el || el.offsetParent === null) return tourGo(i + 1);
   el.scrollIntoView({behavior:"smooth", block:"center"});
@@ -572,11 +573,14 @@ function tourDraw() {
   Object.assign(hole.style, {top:(r.top - pad) + "px", left:(r.left - pad) + "px", width:(r.width + 2*pad) + "px", height:(r.height + 2*pad) + "px"});
   box.innerHTML = `<div class="tdots">${TOUR.map((_, k) => `<i class="${k === ti ? "on" : ""}"></i>`).join("")}</div>
     <h3>${LANG === "hi" ? TOUR_HI[ti][0] : st.title}</h3><p>${LANG === "hi" ? TOUR_HI[ti][1] : st.text}</p>
-    <div class="btns">${ti ? '<button class="back">${LANG === "hi" ? "पीछे" : "Back"}</button>' : ""}<button class="next">${ti === TOUR.length - 1 ? (LANG === "hi" ? "समाप्त" : "Finish") : (LANG === "hi" ? "आगे" : "Next")}</button><button class="skip">${LANG === "hi" ? "टूर छोड़ें" : "Skip tour"}</button></div>`;
+    <div class="btns">${ti ? `<button class="back">${LANG === "hi" ? "पीछे" : "Back"}</button>` : ""}<button class="next">${ti === TOUR.length - 1 ? (LANG === "hi" ? "समाप्त" : "Finish") : (LANG === "hi" ? "आगे" : "Next")}</button><button class="skip">${LANG === "hi" ? "टूर छोड़ें" : "Skip tour"}</button></div>`;
   const bw = box.offsetWidth, bh = box.offsetHeight, vw = innerWidth, vh = innerHeight;
   let top = r.bottom + 16, left = Math.min(Math.max(12, r.left), vw - bw - 12);
   if (top + bh > vh - 12) top = r.top - bh - 16;
   if (top < 12) top = Math.min(vh - bh - 12, Math.max(12, r.top + 12));
+  if (r.height > vh * 0.45) {   // a tall element (the answer): park the card in a corner so the content stays readable
+    top = vh - bh - 24; left = r.right + 16 + bw < vw ? r.right + 16 : vw - bw - 24;
+  }
   Object.assign(box.style, {top: top + "px", left: left + "px"});
   box.querySelector(".next").onclick = () => tourGo(ti + 1);
   box.querySelector(".skip").onclick = tourEnd;

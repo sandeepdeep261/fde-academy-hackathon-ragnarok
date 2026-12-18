@@ -6,7 +6,7 @@ An assistant for LaneSure's motor claims desk. Customers, claims executives and 
 
 | | |
 |---|---|
-| Live assistant | `https://YOUR-URL/ask` · try it at `https://YOUR-URL/docs` · voice page at `https://YOUR-URL/` · admin console at `https://YOUR-URL/admin` |
+| Live assistant | `https://d3sq251ehkpsps.cloudfront.net/ask` · try it at [https://d3sq251ehkpsps.cloudfront.net/docs](https://d3sq251ehkpsps.cloudfront.net/docs) · voice page at [https://d3sq251ehkpsps.cloudfront.net/](https://d3sq251ehkpsps.cloudfront.net/) · admin console at [https://d3sq251ehkpsps.cloudfront.net/admin](https://d3sq251ehkpsps.cloudfront.net/admin) |
 | Video walkthrough | [link] |
 | Team | [name, GitHub handle] |
 
@@ -98,7 +98,9 @@ python eval/retrieval_stages.py          # recall at 1 and 5 by retrieval stage 
 python eval/payable_check.py             # the payable engine against every amount recorded in the database
 ```
 
-Deploy (Google Cloud Run, from Cloud Shell):
+Deployed (the live URL above): AWS EC2 `m7i-flex.large` (2 vCPU, 8 GB) in Sydney behind CloudFront for HTTPS, which the voice page's microphone needs. The instance builds this Dockerfile from `main`; keys come from SSM Parameter Store (`/lanesure/*`, SecureString) through an instance role, so no key is in the repository, the image or the instance settings. Port 80 accepts traffic only from CloudFront.
+
+Or deploy on Google Cloud Run, from Cloud Shell:
 
 ```bash
 gcloud run deploy fde-academy-hackathon-ragnarok --source . --region asia-south1 --allow-unauthenticated \

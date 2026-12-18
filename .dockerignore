@@ -9,4 +9,5 @@ app/models
 app/cache/providers.local.json
 app/cache/secrets.local.json
 app/cache/admin_auth.json
+app/cache/session_key
 app/cache/usage.jsonl

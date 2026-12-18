@@ -957,13 +957,42 @@ def tts(req: Speak):
 import contextvars
 import hashlib
 import secrets as _secrets
+import base64
 
 ADMIN_OK = contextvars.ContextVar("admin_ok", default=False)
 AUTH_FILE = os.path.join(os.path.dirname(providers.STATE), "admin_auth.json")
 DEFAULT_USER = os.environ.get("ADMIN_USER", "admin")
 DEFAULT_PASSWORD = os.environ.get("ADMIN_PASSWORD", "LaneSure@2026")
-SESSION_HOURS = 12
-SESSIONS = {}      # session token -> {"user", "expires"}
+SESSION_HOURS = 24 * 7   # an admin stays signed in for 7 days, across restarts and redeploys
+SESSIONS = {}      # signed-out tokens until they expire (a restart forgets them; the cookie is deleted anyway)
+KEY_FILE = os.path.join(os.path.dirname(providers.STATE), "session_key")
+
+
+def _session_key():
+    """A random signing key kept in the state folder, so sessions outlive a restart; delete it to sign everyone out."""
+    try:
+        k = open(KEY_FILE, encoding="utf-8").read().strip()
+        if len(k) >= 32:
+            return k.encode()
+    except OSError:
+        pass
+    k = _secrets.token_hex(32)
+    os.makedirs(os.path.dirname(KEY_FILE), exist_ok=True)
+    with os.fdopen(os.open(KEY_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        f.write(k)
+    return k.encode()
+
+
+def _pw_version():
+    rec = _auth_record()
+    return rec["hash"][:16] if rec else "default"
+
+
+def _sign(user, expires):
+    """user.expires.signature; the signature covers the password version, so changing the password signs everyone out."""
+    body = f"{base64.urlsafe_b64encode(user.encode()).decode()}.{int(expires)}"
+    sig = hmac.new(_session_key(), f"{body}.{_pw_version()}".encode(), hashlib.sha256).hexdigest()
+    return f"{body}.{sig}"
 _login_fails = {}  # client ip -> [timestamps]
 OPEN_ADMIN_API = {"/admin/api/login", "/admin/api/logout", "/admin/api/me"}
 
@@ -988,11 +1017,14 @@ def _check_login(user, pw):
 
 def _session(request):
     tok = request.cookies.get("ls_admin", "")
-    s = SESSIONS.get(tok)
-    if s and s["expires"] > time.time():
-        return s
-    SESSIONS.pop(tok, None)
-    return None
+    try:
+        u, exp, _ = tok.split(".")
+        user, expires = base64.urlsafe_b64decode(u).decode(), int(exp)
+    except Exception:
+        return None
+    if expires < time.time() or tok in SESSIONS or not hmac.compare_digest(_sign(user, expires), tok):
+        return None
+    return {"user": user, "expires": expires}
 
 
 def _token_ok(token):
@@ -1026,8 +1058,7 @@ def admin_login(body: Login, request: Request):
         _login_fails[ip] = recent + [time.time()]
         raise HTTPException(status_code=401, detail="wrong username or password")
     _login_fails.pop(ip, None)
-    tok = _secrets.token_urlsafe(32)
-    SESSIONS[tok] = {"user": body.username.strip(), "expires": time.time() + SESSION_HOURS * 3600}
+    tok = _sign(body.username.strip(), time.time() + SESSION_HOURS * 3600)
     https = (request.headers.get("cloudfront-forwarded-proto") or request.headers.get("x-forwarded-proto") or request.url.scheme) == "https"
     r = JSONResponse({"user": body.username.strip(), "default_password": _auth_record() is None})
     r.set_cookie("ls_admin", tok, max_age=SESSION_HOURS * 3600, httponly=True, samesite="strict", secure=https, path="/")
@@ -1036,7 +1067,9 @@ def admin_login(body: Login, request: Request):
 
 @app.post("/admin/api/logout")
 def admin_logout(request: Request):
-    SESSIONS.pop(request.cookies.get("ls_admin", ""), None)
+    tok = request.cookies.get("ls_admin", "")
+    if tok:
+        SESSIONS[tok] = True
     r = JSONResponse({"ok": True})
     r.delete_cookie("ls_admin", path="/")
     return r
@@ -1070,7 +1103,7 @@ def admin_password(body: NewPassword, request: Request):
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump({"user": user, "salt": salt, "hash": _pw_hash(body.new, salt)}, f)
     os.replace(AUTH_FILE + ".tmp", AUTH_FILE)
-    SESSIONS.clear()   # every session signs in again with the new password
+    # every session signs in again: a session's signature covers the password version
     return {"ok": True}
 
 

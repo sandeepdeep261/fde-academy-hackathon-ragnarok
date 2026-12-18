@@ -1088,12 +1088,7 @@ def _sign(user, expires):
     sig = hmac.new(_session_key(), f"{body}.{_pw_version()}".encode(), hashlib.sha256).hexdigest()
     return f"{body}.{sig}"
 _login_fails = {}  # client ip -> [timestamps]
-OPEN_ADMIN_API = {"/admin/api/login", "/admin/api/logout", "/admin/api/me", "/admin/api/demo"}
-# One-click view-only access for judges and demos: sees every page, changes nothing (no keys, providers or files).
-# Turn it off with DEMO_ACCESS=off.
-DEMO_USER = "Judge (view only)"
-DEMO_ON = os.environ.get("DEMO_ACCESS", "on").lower() not in ("off", "0", "false", "no")
-DEMO_MAY_POST = {"/admin/api/score"}   # running the official scorer is part of the demo
+OPEN_ADMIN_API = {"/admin/api/login", "/admin/api/logout", "/admin/api/me"}
 
 
 def _pw_hash(pw, salt):
@@ -1143,14 +1138,8 @@ async def admin_gate(request: Request, call_next):
     """Every console API call needs a signed-in session (or ADMIN_TOKEN, for scripts)."""
     path = request.url.path
     if path.startswith("/admin/api/") and path not in OPEN_ADMIN_API:
-        s = _session(request)
-        if not (s or _token_ok(request.headers.get("x-admin-token"))):
+        if not (_session(request) or _token_ok(request.headers.get("x-admin-token"))):
             return JSONResponse({"detail": "sign in required"}, status_code=401)
-        if s and s["user"] == DEMO_USER:
-            if not DEMO_ON:
-                return JSONResponse({"detail": "sign in required"}, status_code=401)
-            if request.method not in ("GET", "HEAD") and path not in DEMO_MAY_POST:
-                return JSONResponse({"detail": "View-only demo: sign in as an administrator to change this."}, status_code=403)
         ADMIN_OK.set(True)
     return await call_next(request)
 
@@ -1158,18 +1147,6 @@ async def admin_gate(request: Request, call_next):
 class Login(BaseModel):
     username: str
     password: str
-
-
-@app.post("/admin/api/demo")
-def admin_demo(request: Request):
-    """One click, no password: a view-only session for judges."""
-    if not DEMO_ON:
-        raise HTTPException(status_code=403, detail="demo access is switched off on this server")
-    https = (request.headers.get("cloudfront-forwarded-proto") or request.headers.get("x-forwarded-proto") or request.url.scheme) == "https"
-    r = JSONResponse({"user": DEMO_USER, "viewer": True, "default_password": False})
-    r.set_cookie("ls_admin", _sign(DEMO_USER, time.time() + SESSION_HOURS * 3600), max_age=SESSION_HOURS * 3600,
-                 httponly=True, samesite="strict", secure=https, path="/")
-    return r
 
 
 @app.post("/admin/api/login")
@@ -1205,13 +1182,9 @@ def admin_logout(request: Request):
 @app.get("/admin/api/me")
 def admin_me(request: Request):
     s = _session(request)
-    if not s or (s["user"] == DEMO_USER and not DEMO_ON):
-        return JSONResponse({"detail": "sign in required", "demo": DEMO_ON,
-                             "password_set": _auth_record() is not None or "ADMIN_PASSWORD" in os.environ or _is_local(request)},
-                            status_code=401)
-    viewer = s["user"] == DEMO_USER
-    return {"user": s["user"], "viewer": viewer,
-            "default_password": not viewer and _auth_record() is None and "ADMIN_PASSWORD" not in os.environ}
+    if not s:
+        raise HTTPException(status_code=401, detail="sign in required")
+    return {"user": s["user"], "default_password": _auth_record() is None and "ADMIN_PASSWORD" not in os.environ}
 
 
 class NewPassword(BaseModel):

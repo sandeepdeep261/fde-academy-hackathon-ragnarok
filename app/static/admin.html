@@ -55,20 +55,8 @@ pre,.txt{white-space:pre-wrap;background:#f8fafd;border:1px solid var(--line);bo
 #toast{position:fixed;top:18px;left:50%;transform:translateX(-50%);background:#111c33;color:#fff;padding:11px 16px;border-radius:10px;display:none;box-shadow:var(--sh);z-index:60}
 .empty{color:var(--mut);padding:22px;text-align:center}
 .modal{position:fixed;inset:0;background:rgba(17,28,51,.35);display:none;place-items:center;z-index:20}.modal.on{display:grid}.modal .card{width:min(640px,92vw);margin:0}
-#login{position:fixed;inset:0;overflow-y:auto;padding:24px 0;background:linear-gradient(135deg,#eef0ff,#f7f3ff 60%,#f4f6fb);display:none;place-items:center;z-index:40}#login.on{display:grid}
-#login .card{width:min(440px,94vw);padding:30px 32px 26px;border-radius:18px;box-shadow:0 20px 60px rgba(67,56,202,.12)}#login input{width:100%;margin:6px 0 12px}
-#login h2{font-size:21px;letter-spacing:-.01em}
-.demo{all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:flex;gap:14px;align-items:center;padding:15px 16px;border-radius:14px;margin:18px 0 6px;
- background:linear-gradient(135deg,#4338ca,#7c3aed);color:#fff;box-shadow:0 8px 22px rgba(67,56,202,.28);transition:transform .15s,box-shadow .15s}
-.demo:hover{transform:translateY(-1px);box-shadow:0 12px 28px rgba(67,56,202,.36)}.demo:focus-visible{outline:3px solid #c7d2fe;outline-offset:2px}
-.demo .di{width:40px;height:40px;border-radius:11px;background:rgba(255,255,255,.18);display:grid;place-items:center;font-size:20px;flex:none}
-.demo b{display:block;font-size:15.5px}.demo small{opacity:.88;font-size:12.5px;line-height:1.4;display:block}.demo .go{margin-left:auto;font-size:20px;opacity:.9}
-.demo-pts{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 4px}.demo-pts span{font-size:11.5px;color:var(--acc);background:var(--acc2);border-radius:20px;padding:2px 9px;font-weight:600}
-.or{display:flex;align-items:center;gap:10px;color:#94a3b8;font-size:11.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;margin:18px 0 12px}.or::before,.or::after{content:"";flex:1;border-top:1px solid var(--line)}
-.pw{position:relative}.pw input{padding-right:44px}.pw button{all:unset;cursor:pointer;position:absolute;right:10px;top:15px;color:var(--mut);font-size:13px;padding:3px 6px;border-radius:6px}.pw button:hover{background:var(--bg)}
-.lfoot{display:flex;justify-content:space-between;margin-top:16px;font-size:12.5px;color:var(--mut)}
-#viewbar{display:none;align-items:center;gap:12px;background:linear-gradient(90deg,#eef0ff,#f5efff);border:1px solid #d9d6fe;color:#3730a3;border-radius:12px;padding:10px 14px;margin:0 0 14px}
-#viewbar.on{display:flex}#viewbar b{font-weight:700}
+#login{position:fixed;inset:0;background:linear-gradient(135deg,#eef0ff,#f7f3ff 60%,#f4f6fb);display:none;place-items:center;z-index:40}#login.on{display:grid}
+#login .card{width:min(400px,92vw);padding:30px}#login input{width:100%;margin:6px 0 12px}
 .sw{position:relative;width:46px;height:26px;flex:none;display:inline-block}.sw input{opacity:0;width:0;height:0}.sw i{position:absolute;inset:0;background:#cbd5e1;border-radius:99px;cursor:pointer;transition:.2s}.sw i:before{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s;box-shadow:0 1px 2px rgba(0,0,0,.2)}.sw input:checked+i{background:var(--acc)}.sw input:checked+i:before{transform:translateX(20px)}
 .prov{display:flex;flex-direction:column;gap:12px;margin:0}.prov .t{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.prov .nm{font-size:17px;font-weight:700}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.tile{background:#f6f8fc;border-radius:10px;padding:9px 6px;text-align:center}.tile .l{font-size:10.5px;letter-spacing:.07em;color:var(--mut);font-weight:700}.tile .n{font-size:20px;font-weight:750}.tile.v{background:var(--acc2)}.tile.v .l,.tile.v .n{color:var(--acc)}
@@ -93,27 +81,20 @@ pre,.txt{white-space:pre-wrap;background:#f8fafd;border:1px solid var(--line);bo
 </style></head><body>
 
 <div id="login"><div class="card"><div class="brand" style="padding:0 0 16px"><div class="logo">L</div><div><b>LaneSure</b><small>Admin cockpit</small></div></div>
- <h2 style="margin:0 0 4px">Welcome to the admin cockpit</h2><p class="sub" style="margin:0">Where the team that runs LaneSure's claims assistant watches it, sets up its AI and checks its quality.</p>
- <button class="demo" id="demobtn" onclick="demo()"><span class="di">👁</span><span><b>Explore as a judge</b><small>One click, no password. See every page and run the scorer; nothing can be changed.</small></span><span class="go">→</span></button>
- <div class="demo-pts"><span>AI providers &amp; fallbacks</span><span>Traces &amp; costs</span><span>Data room</span><span>Official scorer</span></div>
- <div class="or">or sign in as administrator</div>
- <label class="small mut" for="lu">Username</label><input id="lu" autocomplete="username" value="admin" placeholder="admin">
- <label class="small mut" for="lp">Password</label><div class="pw"><input id="lp" type="password" autocomplete="current-password" placeholder="Administrator password" onkeydown="if(event.key==='Enter')login()"><button type="button" onclick="const i=$('lp');i.type=i.type==='password'?'text':'password';this.textContent=i.type==='password'?'Show':'Hide'">Show</button></div>
- <button class="btn" id="loginbtn" style="width:100%;padding:10px" onclick="login()">Sign in</button><div id="lerr" class="small" style="color:var(--bad);margin-top:10px"></div>
- <div id="lnote" class="small mut" style="display:none;margin-top:10px"></div>
- <div class="lfoot"><a href="/">← Open the assistant</a><span>Sessions last 7 days</span></div></div></div>
+ <h2 style="margin:0 0 4px">Sign in</h2><p class="sub">For the team that runs the claims assistant. The assistant itself, at <a href="/">the voice page</a> and <span class="mono">/ask</span>, is open to everyone.</p>
+ <label class="small mut">Username</label><input id="lu" autocomplete="username" value="admin"><label class="small mut">Password</label><input id="lp" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()">
+ <button class="btn pri" style="width:100%" onclick="login()">Sign in</button><div id="lerr" class="small" style="color:var(--bad);margin-top:10px"></div></div></div>
 
 <div class="app" id="appwrap" style="display:none">
 <aside>
  <div class="brand"><div class="logo">L</div><div><b>LaneSure</b><small>Admin cockpit</small></div></div>
  <div id="nav"></div>
- <div class="me"><div class="av" id="meav">A</div><div style="flex:1;min-width:0"><b id="mename">admin</b><div class="small mut" id="merole">Administrator</div></div><button class="btn sm ghost" title="Sign out" onclick="logout()">⎋</button></div>
+ <div class="me"><div class="av" id="meav">A</div><div style="flex:1;min-width:0"><b id="mename">admin</b><div class="small mut">Administrator</div></div><button class="btn sm ghost" title="Sign out" onclick="logout()">⎋</button></div>
 </aside>
 <div>
  <div class="top"><h1 id="title">Dashboard</h1><div class="sp"></div><button class="btn sm" id="atourbtn" onclick="atour(0)">▶ Tour</button><a class="btn sm" id="openasst" href="/" target="_blank">Open the assistant ↗</a></div>
  <div class="subtitle" id="subtitle"></div>
 <main>
-<div id="viewbar"><span style="font-size:18px">👁</span><div style="flex:1"><b>View-only demo.</b> Everything is visible; changes are switched off. The scorer can still be run.</div><button class="btn sm" onclick="logout()">Sign in as administrator</button></div>
 <div id="defpw" class="alert info" style="display:none"><span>🔑</span><div><b>You are using the default password.</b>Change it in <a href="#settings">Settings</a> before sharing this URL.</div></div>
 
 <section id="dashboard">
@@ -203,15 +184,11 @@ const money=v=>v==null?"-":v===0?"$0":v<0.01?"$"+v.toFixed(4):"$"+v.toFixed(2);
 const ago=t=>{const s=Math.round(Date.now()/1000-t);return s<60?s+" s ago":s<3600?Math.round(s/60)+" min ago":new Date(t*1000).toLocaleTimeString()};
 
 // ---------------- sign-in
-function showLogin(){$("appwrap").style.display="none";$("login").classList.add("on")}
-async function demo(){const b=$("demobtn");b.style.opacity=.7;try{enter(await J("/admin/api/demo",{method:"POST"}))}catch(e){$("lerr").textContent=e.message}b.style.opacity=1}
-async function login(){$("lerr").textContent="";if(!$("lp").value){$("lerr").textContent="Enter the administrator password.";$("lp").focus();return}const lb=$("loginbtn");lb.disabled=true;lb.textContent="Signing in…";try{const r=await J("/admin/api/login",{method:"POST",body:JSON.stringify({username:$("lu").value,password:$("lp").value})});$("lp").value="";enter(r)}catch(e){$("lerr").textContent=e.message}lb.disabled=false;lb.textContent="Sign in"}
+function showLogin(){$("appwrap").style.display="none";$("login").classList.add("on");setTimeout(()=>$("lp").focus(),50)}
+async function login(){$("lerr").textContent="";try{const r=await J("/admin/api/login",{method:"POST",body:JSON.stringify({username:$("lu").value,password:$("lp").value})});$("lp").value="";enter(r)}catch(e){$("lerr").textContent=e.message}}
 async function logout(){await fetch("/admin/api/logout",{method:"POST"});showLogin()}
-function enter(me){$("login").classList.remove("on");$("appwrap").style.display="grid";$("mename").textContent=me.viewer?"Judge":me.user;$("merole").textContent=me.viewer?"View only":"Administrator";$("viewbar").classList.toggle("on",!!me.viewer);$("meav").textContent=(me.user[0]||"A").toUpperCase();$("defpw").style.display=me.default_password?"flex":"none";try{if(!localStorage.getItem("lsAdminTourDone"))setTimeout(()=>atour(0),900)}catch(e){}go(location.hash.slice(1).split("/")[0]||"dashboard")}
-fetch("/admin/api/me").then(async r=>{const j=await r.json().catch(()=>({}));if(r.ok)return enter(j);
- if(j.demo===false){$("demobtn").style.display="none";document.querySelector(".demo-pts").style.display="none";document.querySelector(".or").textContent="Sign in"}
- if(j.password_set===false){const n=$("lnote");n.style.display="block";n.innerHTML="Administrator sign-in is not set up on this server yet: the operator sets <span class='mono'>ADMIN_PASSWORD</span>."}
- showLogin()});
+function enter(me){$("login").classList.remove("on");$("appwrap").style.display="grid";$("mename").textContent=me.user;$("meav").textContent=(me.user[0]||"A").toUpperCase();$("defpw").style.display=me.default_password?"flex":"none";try{if(!localStorage.getItem("lsAdminTourDone"))setTimeout(()=>atour(0),900)}catch(e){}go(location.hash.slice(1).split("/")[0]||"dashboard")}
+fetch("/admin/api/me").then(r=>r.ok?r.json():null).then(me=>me?enter(me):showLogin());
 
 // ---------------- navigation
 function go(k){const p=PAGES.find(x=>x[0]===k)||PAGES[1];k=p[0];document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id===k));document.querySelectorAll("#nav .nv").forEach(b=>b.classList.toggle("on",b.dataset.k===k));

@@ -239,8 +239,12 @@ q.addEventListener("keydown", e => {
 });
 $("ask").onclick = send;
 let dictated = false;   // a dictated question is answered aloud too
-function send() { if (dict) stopDictation(false); const t = q.value.trim(); if (!t) return;
-  const v = dictated; dictated = false; q.value = ""; fit(); ask(t, {voice: v}); }
+async function send() {
+  // finish dictation first: the recogniser delivers its last words after stop, and they must not land in the box
+  // after it has been cleared
+  if (dict) await stopDictation(false);
+  const t = q.value.trim(); if (!t) return;
+  const v = dictated; dictated = false; q.value = ""; fit(); status(""); ask(t, {voice: v}); }
 
 
 // ---- language: English or Hindi. /ask always answers in English, so the scorer and the API are unchanged;
@@ -477,7 +481,7 @@ async function startDictation() {
     const rec = new SR(); rec.lang = LANG === "hi" ? "hi-IN" : "en-IN"; rec.interimResults = true; rec.continuous = true; dict.rec = rec;
     const d = dict;
     rec.onresult = e => {
-      if (d.cancelled) return; let interim = "";
+      if (d.cancelled || d.done) return; let interim = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const r = e.results[i]; if (r.isFinal) d.finalText += r[0].transcript + " "; else interim += r[0].transcript;
       }
@@ -504,6 +508,7 @@ async function stopDictation(cancel) {
     // the recogniser delivers its last words just after stop: wait for them (up to 1 s)
     await new Promise(r => { d.rec.onend = r; try { d.rec.stop(); } catch (e) { r(); } setTimeout(r, 1000); });
     if (!cancel) { q.value = d.base + spokenIds((d.finalText + (d.interim || "")).replace(/\s+/g, " ").trimStart()); }
+    d.done = true; d.rec.onresult = null;   // words that arrive later are dropped, so a sent question never reappears
   }
   if (cancel) { q.value = d.base; fit(); d.stream.getTracks().forEach(t => t.stop()); status(""); return; }
   if (d.media) {

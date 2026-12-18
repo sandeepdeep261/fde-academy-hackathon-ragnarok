@@ -1093,8 +1093,7 @@ OPEN_ADMIN_API = {"/admin/api/login", "/admin/api/logout", "/admin/api/me", "/ad
 # Turn it off with DEMO_ACCESS=off.
 DEMO_USER = "Judge (view only)"
 DEMO_ON = os.environ.get("DEMO_ACCESS", "on").lower() not in ("off", "0", "false", "no")
-DEMO_MAY_POST = {"/admin/api/score"}
-DEMO_LOGIN = (os.environ.get("DEMO_USERNAME", "judge"), os.environ.get("DEMO_PASSWORD", "Judge@2026"))   # shown on the sign-in page   # running the official scorer is part of the demo
+DEMO_MAY_POST = {"/admin/api/score"}   # running the official scorer is part of the demo
 
 
 def _pw_hash(pw, salt):
@@ -1179,8 +1178,6 @@ def admin_login(body: Login, request: Request):
     recent = [t for t in _login_fails.get(ip, []) if time.time() - t < 300]
     if len(recent) >= 5:
         raise HTTPException(status_code=429, detail="too many attempts: wait 5 minutes")
-    if DEMO_ON and hmac.compare_digest(body.username.strip().lower(), DEMO_LOGIN[0].lower()) and hmac.compare_digest(body.password, DEMO_LOGIN[1]):
-        return admin_demo(request)
     if _auth_record() is None and "ADMIN_PASSWORD" not in os.environ and not _is_local(request):
         # the built-in password is printed in the public repository: on a public URL it must not open the console
         raise HTTPException(status_code=403, detail="the built-in password works only on localhost: set ADMIN_PASSWORD on the server")
@@ -1209,7 +1206,7 @@ def admin_logout(request: Request):
 def admin_me(request: Request):
     s = _session(request)
     if not s or (s["user"] == DEMO_USER and not DEMO_ON):
-        return JSONResponse({"detail": "sign in required", "demo": {"username": DEMO_LOGIN[0], "password": DEMO_LOGIN[1]} if DEMO_ON else None,
+        return JSONResponse({"detail": "sign in required", "demo": DEMO_ON,
                              "password_set": _auth_record() is not None or "ADMIN_PASSWORD" in os.environ or _is_local(request)},
                             status_code=401)
     viewer = s["user"] == DEMO_USER

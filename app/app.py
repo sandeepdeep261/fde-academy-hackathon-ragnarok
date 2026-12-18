@@ -785,6 +785,23 @@ Reply with JSON only: {"answer": "...", "value": ..., "cite": [n, ...]}"""
 SUBJECT = {"car", "cars", "vehicle", "vehicles", "bike", "bikes", "scooter", "truck", "taxi", "van", "suv", "engine", "motor"}
 
 
+# everyday verbs and words a question can use whatever its subject: they never make it "another insurer's rule"
+COMMON_WORDS = {"submit", "provide", "produce", "upload", "attach", "send", "share", "give", "apply", "request", "inform",
+                "notify", "report", "receive", "complete", "fill", "sign", "carry", "bring", "show", "check", "verify",
+                "allowed", "possible", "required", "needed", "instead", "original", "copy", "photocopy", "please", "kindly"}
+
+
+def _known_family(t):
+    """A word the data room knows in another form ('submit' / 'submitted') or a typo of one ('scrached'): not a
+    subject the data lacks, so it must never turn a question into 'not in the data'."""
+    import difflib
+    v = R.vocab
+    forms = [t + x for x in ("s", "es", "d", "ed", "ted", "ing", "ting", "ion", "ions", "er", "ers")]
+    if t.endswith("e"):
+        forms += [t[:-1] + "ing", t[:-1] + "ion"]
+    return any(f in v for f in forms) or bool(difflib.get_close_matches(t, v, n=1, cutoff=0.85))
+
+
 def not_covered(q, hits):
     """A question about a kind of thing no LaneSure document mentions ('a fully electric car', 'a hydrogen truck'):
     the rule found is written for other cases (Schedule B goes by engine cc), so the honest answer is not_found."""
@@ -853,14 +870,15 @@ def extractive(q, hits, user):
 def doc_answer(q, user, conv):
     start, why = doc_context(q, user, conv)
     version = K.governing(start)["version"] if start and start != "forbidden" else None
-    foreign = R.other_insurer_only(q)
-    if foreign:
+    foreign = [t for t in R.other_insurer_only(q) if t not in COMMON_WORDS and not _known_family(t)]
+    use_model = llm.available()
+    if foreign and not use_model:
         tracing.event("not_found", reason="only another insurer's papers use: " + ", ".join(foreign))
         return reply("LaneSure's data has no such rule. The only document that covers this (" + ", ".join(foreign) +
                      ") belongs to another insurer, and its terms are not LaneSure's.", "not_found", [], role=user.role)
     hits = R.search(q, user.role, version, k=8)
     gap = not_covered(q, hits)
-    if gap:
+    if gap and not use_model:
         tracing.event("not_found", reason=gap[2])
         return reply(gap[0], "not_found", gap[1], role=user.role)
     other = [c for c in R.search(q, user.role, version, k=3, include_other_insurers=True) if c.status == "not_lanesure"]
@@ -876,8 +894,16 @@ def doc_answer(q, user, conv):
     absent = R.absent_terms(q)
     if absent:
         facts += " Hint: no LaneSure document contains the word(s) " + ", ".join(absent) + ". Ordinary verbs and adverbs appear in this list too: ignore those. Only if the question hinges on a subject word listed here is the rule not in the data."
+    if foreign:
+        facts += (" Note: the word(s) " + ", ".join(foreign) + " appear only in another insurer's documents, not in LaneSure's."
+                  " If the question depends on them, LaneSure's data has no such rule: say so and give value not_found.")
     out = llm.complete_json(SYSTEM, f"{facts}\n\nQUESTION: {q}\n\nCONTEXT:\n" + "\n\n".join(ctx))
-    if not out:
+    if not out:   # every model failed or is out of quota: decide by rule, as with no model at all
+        if foreign:
+            return reply("LaneSure's data has no such rule. The only document that covers this (" + ", ".join(foreign) +
+                         ") belongs to another insurer, and its terms are not LaneSure's.", "not_found", [], role=user.role)
+        if gap:
+            return reply(gap[0], "not_found", gap[1], role=user.role)
         return extractive(q, hits, user)
     ans = str(out.get("answer") or "").strip()
     if len(ans.split()) < 5 and hits:   # a small model sometimes returns only the short value: add the deciding text

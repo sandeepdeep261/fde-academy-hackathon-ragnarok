@@ -6,9 +6,12 @@ An assistant for LaneSure's motor claims desk. Customers, claims executives and 
 
 | | |
 |---|---|
-| Live assistant | `https://d3sq251ehkpsps.cloudfront.net/ask` · try it at [https://d3sq251ehkpsps.cloudfront.net/docs](https://d3sq251ehkpsps.cloudfront.net/docs) · voice page at [https://d3sq251ehkpsps.cloudfront.net/](https://d3sq251ehkpsps.cloudfront.net/) · admin console at [https://d3sq251ehkpsps.cloudfront.net/admin](https://d3sq251ehkpsps.cloudfront.net/admin) |
+| Ask API (`POST`) | `https://d3sq251ehkpsps.cloudfront.net/ask` |
+| Try it in the browser | [https://d3sq251ehkpsps.cloudfront.net/docs](https://d3sq251ehkpsps.cloudfront.net/docs) |
+| Voice page | [https://d3sq251ehkpsps.cloudfront.net/](https://d3sq251ehkpsps.cloudfront.net/) |
+| Admin console | [https://d3sq251ehkpsps.cloudfront.net/admin](https://d3sq251ehkpsps.cloudfront.net/admin) |
 | Video walkthrough | [https://www.loom.com/share/a7270d41ca7b43179cdefcdec1e540cf](https://www.loom.com/share/a7270d41ca7b43179cdefcdec1e540cf) |
-| Team | [name, GitHub handle] |
+| Team | Rahul Gundluru · Sandeep J · Rahul Uppal · Nagarjuna Rachakunta |
 
 ## What it does
 

@@ -39,6 +39,7 @@ import claims as cl
 import ingest
 import llm
 import lstrace
+import pii
 import providers
 import tracing
 from dates import TODAY, fmt, parse_date, date_in_question, months_between
@@ -956,7 +957,7 @@ providers.warm_local()   # the open-source model loads while the app starts, not
 def translate(body: dict):
     """English <-> Hindi for the assistant page. Only the page uses it: /ask itself always answers in English,
     so the scorer and the API are unchanged. Identifiers, amounts and clause references are kept as written."""
-    text, to = str(body.get("text", ""))[:4000], body.get("to")
+    text, to = pii.mask(str(body.get("text", ""))[:4000])[0], body.get("to")
     if to not in ("hi", "en") or not text.strip():
         raise HTTPException(status_code=400, detail="send text, and to = hi or en")
     target = "Hindi, in Devanagari script, in plain everyday words" if to == "hi" else "plain English"
@@ -970,8 +971,15 @@ def translate(body: dict):
 
 @app.post("/ask")
 def ask(req: Ask):
+    masked, shared = pii.mask(req.question)      # before routing, logging, tracing or any model sees it
+    if shared:
+        req = req.model_copy(update={"question": masked})
     tracing.start(req.question, req.user)
-    out = _ask(req, **lstrace_extra(req))
+    if shared:
+        tracing.event("privacy", masked=shared)
+    out = _ask(req, **lstrace_extra(req, masked=shared))
+    if shared:
+        out = {**out, "answer": pii.notice(shared) + "\n\n" + out["answer"]}
     tracing.event("answer", value=out.get("value"), refused=out.get("refused"), sources=out.get("sources"))
     tracing.finish(out)
     return out
@@ -1026,7 +1034,7 @@ def _route(q, user, conv):
         claims = [m.upper() for m in CLAIM.findall(q)]
         if not claims and conv.get("claim") and re.search(r"\b(it|this|that|the claim|its)\b|^and\b|^also\b", q, re.I):
             claims = [conv["claim"]]
-        if not claims and re.search(r"aadha+r|aadhar|adhaar|adhar|uidai|आधार", q, re.I):
+        if not claims and "[Aadhaar " not in q and re.search(r"aadha+r|aadhar|adhaar|adhar|uidai|आधार", q, re.I):
             return reply("An Aadhaar number is never shown in full, to any role: only its last four digits, and only where a "
                          "document on a claim's file holds one. Ask about a specific claim, for example its authorisation letter.",
                          None, [f"{MANUAL}, section 9.4"], role=user.role)

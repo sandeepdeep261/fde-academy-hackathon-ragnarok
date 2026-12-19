@@ -26,4 +26,5 @@ data/documents/90_Uploaded/
 app/cache/score_*.json
 app/cache/admin_auth.json
 app/cache/session_key
+app/cache/pii_key
 app/cache/usage.jsonl

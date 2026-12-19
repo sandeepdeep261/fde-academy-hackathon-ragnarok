@@ -31,6 +31,7 @@ import urllib.error
 import urllib.request
 
 import tracing as tr
+import lstrace
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULTS = os.path.join(HERE, "config", "ai.json")
@@ -903,7 +904,7 @@ def run(capability, payload, only=None):
             continue
         t = time.time()
         try:
-            out = ADAPTERS[p["kind"]](p, payload)
+            out = lstrace.model_call(p, payload, ADAPTERS[p["kind"]])
             if out in (None, "", b""):
                 raise RuntimeError("empty result")
         except NotAvailable as e:

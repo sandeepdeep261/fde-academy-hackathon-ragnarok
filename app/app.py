@@ -38,6 +38,7 @@ from pydantic import BaseModel
 import claims as cl
 import ingest
 import llm
+import lstrace
 import providers
 import tracing
 from dates import TODAY, fmt, parse_date, date_in_question, months_between
@@ -49,6 +50,7 @@ t0 = time.time()
 DOCS, CHUNKS = ingest.load(DATA_DIR)
 K = KB(DOCS, CHUNKS)
 R = Retriever(CHUNKS)
+R.search = lstrace.traceable("hybrid search", run_type="retriever", process_outputs=lstrace.search_outputs)(R.search)
 CON = cl.db(DATA_DIR)
 print(f"loaded {len(DOCS)} documents, {len(CHUNKS)} chunks in {time.time() - t0:.1f}s; LLM available: {llm.available()}; "
       f"SIU PDF password set: {bool(os.environ.get('SIU_PDF_PASSWORD'))}; .env read from: {_ENV if os.path.exists(_ENV) else 'not found'}")
@@ -928,9 +930,12 @@ def doc_answer(q, user, conv):
 
 
 def _traced(name, fn):
+    traced = lstrace.traceable(name, run_type="tool" if name.startswith("h_") else "chain",
+                               process_inputs=lstrace.handler_inputs)(fn)
+
     def wrapper(*args, **kw):
         tracing.event("route", handler=name)
-        return fn(*args, **kw)
+        return traced(*args, **kw)
     wrapper.__name__ = name
     return wrapper
 
@@ -966,7 +971,7 @@ def translate(body: dict):
 @app.post("/ask")
 def ask(req: Ask):
     tracing.start(req.question, req.user)
-    out = _ask(req)
+    out = _ask(req, **lstrace_extra(req))
     tracing.event("answer", value=out.get("value"), refused=out.get("refused"), sources=out.get("sources"))
     tracing.finish(out)
     return out
@@ -984,6 +989,17 @@ def id_forms(q):
     return q
 
 
+def lstrace_extra(req, **meta):
+    """Tags and metadata for the LangSmith trace of one question: the role asking and whether models were on."""
+    if not lstrace.ON:
+        return {}
+    mode = "no_ai" if providers.MODELS_OFF.get() else "ai"
+    return {"langsmith_extra": {"tags": [req.user.role, mode], "metadata": {"role": req.user.role, "user": req.user.id,
+                                                                           "mode": mode, **meta}}}
+
+
+@lstrace.traceable("ask", process_inputs=lambda d: {"question": d["req"].question, "user": {"id": d["req"].user.id, "role": d["req"].user.role},
+                                                     "conversation_id": d["req"].conversation_id})
 def _ask(req: Ask):
     q, user = id_forms(req.question.strip()), req.user
     conv = MEMORY.setdefault(req.conversation_id, {}) if req.conversation_id else {}
@@ -1030,7 +1046,7 @@ def _ask(req: Ask):
 
 @app.get("/health")
 def health():
-    return {"ok": True, "documents": len(DOCS), "chunks": len(CHUNKS), "llm": llm.available(),
+    return {"ok": True, "documents": len(DOCS), "chunks": len(CHUNKS), "llm": llm.available(), "langsmith": lstrace.ON, "langsmith_project": lstrace.PROJECT if lstrace.ON else None,
             "providers": {c: [p["id"] for p in providers.providers(c) if providers.status(p)["ready"] and p.get("enabled", True)] for c in providers.CAPABILITIES}}
 
 

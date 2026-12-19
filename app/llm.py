@@ -12,6 +12,7 @@ try:
     _cache = json.load(open(CACHE_PATH, encoding="utf-8"))
 except Exception:
     pass
+import lstrace
 import providers
 
 
@@ -26,11 +27,14 @@ def available():
     return any(providers.status(p)["ready"] for p in chain())
 
 
+@lstrace.traceable("model pipeline", run_type="llm", process_inputs=lstrace.chat_inputs, process_outputs=lstrace.chat_outputs)
 def complete(system, user, max_tokens=900):
     if providers.MODELS_OFF.get():      # scorecard "without AI": no model, and no cached model answer either
+        lstrace.note(skipped="models switched off")
         return None
     key = hashlib.sha256((system + "\n" + user).encode()).hexdigest()[:24]
     if key in _cache:
+        lstrace.note(cache="hit")
         return _cache[key]
     text, _pid = providers.run("llm", {"system": system, "user": user, "max_tokens": max_tokens})
     if text and text.strip():

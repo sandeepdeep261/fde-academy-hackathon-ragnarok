@@ -3,6 +3,8 @@ uvicorn
 python-multipart
 rank-bm25
 openai
+# Optional: traces every question in LangSmith when LANGSMITH_API_KEY is set
+langsmith
 pymupdf
 pdfplumber
 openpyxl

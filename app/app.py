@@ -1612,6 +1612,103 @@ def admin_trace(tid: int, x_admin_token: str = Header(default="")):
     return t if _is_admin(x_admin_token) else _public(t)
 
 
+# ---- business KPIs (Admin → Business KPIs): the four numbers a claims manager and a CXO sign off on,
+# computed live from the read-only claims database, each against its baseline
+_PAYABLE_CHECK = {}
+
+
+def _payable_accuracy():
+    """The payable engine against every payable amount the database records (the same check as eval/payable_check.py),
+    worked out once per process and kept."""
+    if not _PAYABLE_CHECK:
+        rows = cl.rows(CON, "select claim_no, payable_amount from claims where payable_amount is not null")
+        ok = 0
+        for r in rows:
+            try:
+                if abs(cl.payable(K, CON, cl.claim_bundle(CON, r["claim_no"]))["amount"] - r["payable_amount"]) <= 1:
+                    ok += 1
+            except Exception:
+                pass
+        _PAYABLE_CHECK.update(ok=ok, total=len(rows))
+    return _PAYABLE_CHECK
+
+
+@app.get("/admin/api/kpis")
+def admin_kpis():
+    import statistics
+    import datetime as _dt
+    today = TODAY
+    D = lambda v: _dt.date.fromisoformat(str(v)[:10])
+    decided = cl.rows(CON, """select c.claim_no, c.status, c.intimation_date, c.approver_id, c.loss_city,
+                                     coalesce(p.paid_on, c.last_updated) decided_on
+                              from claims c left join payments p using(claim_no)
+                              where c.status in ('settled', 'rejected')""")
+    for r in decided:
+        r["days"] = (D(r["decided_on"]) - D(r["intimation_date"])).days
+        r["d"] = D(r["decided_on"])
+    def n_since(days):
+        return sum(1 for r in decided if 0 <= (today - r["d"]).days < days)
+    tat = [r["days"] for r in decided if r["status"] == "settled"]
+    months = {}
+    for r in cl.rows(CON, "select substr(intimation_date,1,7) m, count(*) n from claims group by 1"):
+        months[r["m"]] = {"month": r["m"], "intimated": r["n"], "decided": 0, "median_days": None, "grievances": 0}
+    by_m = {}
+    for r in decided:
+        by_m.setdefault(str(r["d"])[:7], []).append(r)
+    for m, rs in by_m.items():
+        months.setdefault(m, {"month": m, "intimated": 0, "decided": 0, "median_days": None, "grievances": 0})
+        months[m]["decided"] = len(rs)
+        st_days = [x["days"] for x in rs if x["status"] == "settled"]
+        months[m]["median_days"] = statistics.median(st_days) if st_days else None
+    for r in cl.rows(CON, "select substr(raised_on,1,7) m, count(*) n from grievances group by 1"):
+        months.setdefault(r["m"], {"month": r["m"], "intimated": 0, "decided": 0, "median_days": None, "grievances": 0})
+        months[r["m"]]["grievances"] = r["n"]
+    for m in months.values():
+        m["grievances_per_100"] = round(100 * m["grievances"] / m["intimated"], 1) if m["intimated"] else None
+    staff = {r["staff_id"]: r for r in cl.rows(CON, "select staff_id, full_name, role, city from staff")}
+    people = {}
+    for r in cl.rows(CON, """select c.approver_id, c.status, c.intimation_date, coalesce(p.paid_on, c.last_updated) decided_on
+                             from claims c left join payments p using(claim_no)
+                             where c.approver_id is not null and c.status in ('approved', 'settled', 'rejected')"""):
+        s0 = staff.get(r["approver_id"], {})
+        e = people.setdefault(r["approver_id"], {"id": r["approver_id"], "name": s0.get("full_name", r["approver_id"]),
+                                                  "role": s0.get("role", ""), "city": s0.get("city", ""),
+                                                  "total": 0, "last_30": 0, "days": []})
+        e["total"] += 1
+        d = D(r["decided_on"])
+        if 0 <= (today - d).days < 30:
+            e["last_30"] += 1
+        e["days"].append((d - D(r["intimation_date"])).days)
+    for e in people.values():
+        e["median_days"] = statistics.median(e.pop("days")) if e.get("days") else None
+    execs = sum(1 for x in staff.values() if x["role"] == "claims_executive")
+    open_q = cl.rows(CON, "select status, count(*) n from claims where status not in ('settled','rejected') group by 1 order by 2 desc")
+    intimated = cl.one(CON, "select count(*) n from claims")["n"]
+    griev = cl.one(CON, "select count(*) n from grievances")["n"]
+    rejected = cl.rows(CON, "select rejection_reason r, count(*) n from claims where status='rejected' group by 1 order by 2 desc")
+    acc = _payable_accuracy()
+    tr = tracing.recent(200)
+    model_used = sum(1 for t in tr if any(e.get("kind") == "provider" and e.get("capability") == "llm" and e.get("outcome") == "ok"
+                                          for e in t.get("events", [])))
+    return {
+        "as_of": str(today), "executives": execs,
+        "processed": {"today": n_since(1), "week": n_since(7), "month": n_since(30), "all": len(decided)},
+        "time": {"median_days": statistics.median(tat) if tat else None,
+                 "p90_days": sorted(tat)[int(0.9 * len(tat))] if tat else None, "settled": len(tat)},
+        "accuracy": {"payable_ok": acc["ok"], "payable_total": acc["total"]},
+        "errors": {"grievances": griev, "intimated": intimated, "per_100": round(100 * griev / intimated, 1) if intimated else None,
+                   "rejected": sum(r["n"] for r in rejected), "rejection_reasons": rejected},
+        "months": sorted(months.values(), key=lambda m: m["month"]),
+        "people": sorted(people.values(), key=lambda e: -e["last_30"]),
+        "open": open_q,
+        "assistant": {"questions_traced": len(tr), "answered_without_model": len(tr) - model_used},
+        "baseline": [
+            {"kpi": "Claims processed per executive", "today": "about 13 a month (measured, November)", "with_ai": "2 to 3 times as many, same team"},
+            {"kpi": "Time to process", "today": "6 days median intimation to payment (measured); about 4 h of executive time per claim (assumed)", "with_ai": "lookups in seconds; about 1.5 h per claim; about 3 days end to end"},
+            {"kpi": "Accuracy", "today": "about 92% right first time (assumed)", "with_ai": "98% or better; payables reproduced to the rupee (measured)"},
+            {"kpi": "Errors", "today": "grievances per 100 claims (measured, below)", "with_ai": "half within two quarters"}]}
+
+
 @app.get("/admin/api/documents")
 def admin_documents(x_admin_token: str = Header(default="")):
     """The data room: every file, how it was read, what it was classified as, and how many chunks it became."""

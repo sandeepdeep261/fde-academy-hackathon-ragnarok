@@ -126,6 +126,21 @@ pre,.txt{white-space:pre-wrap;background:#f8fafd;border:1px solid var(--line);bo
 #atbox .tdots{display:flex;gap:4px;margin-bottom:10px;flex-wrap:wrap}#atbox .tdots i{width:6px;height:6px;border-radius:50%;background:var(--line)}#atbox .tdots i.on{background:var(--acc);width:16px;border-radius:4px}
 #atbox .btns{display:flex;gap:8px;align-items:center}#atbox .btns button{font:inherit;font-size:13.5px;font-weight:600;padding:7px 14px;border-radius:9px;cursor:pointer;border:1.5px solid var(--acc)}
 #atbox .nx{background:var(--acc);color:#fff}#atbox .bk{background:var(--panel);color:var(--acc)}#atbox .sk{margin-left:auto;background:none!important;border:0!important;color:var(--mut);font-weight:500!important;padding:7px 4px!important}
+
+/* colour */
+body{background:linear-gradient(180deg,#f5f3ff 0,#f4f6fb 260px)}
+aside{background:linear-gradient(180deg,#faf5ff,#ffffff 40%)}
+aside button.nv.on{background:linear-gradient(90deg,#ede9fe,#e0f2fe);color:#5b21b6}
+.top h1{background:linear-gradient(90deg,#4338ca,#db2777 60%,#f59e0b);-webkit-background-clip:text;background-clip:text;color:transparent}
+.grid .kpi{border:0;color:#fff;box-shadow:0 8px 22px rgba(67,56,202,.18)}
+.grid .kpi .l,.grid .kpi .d{color:rgba(255,255,255,.86)}
+.grid .kpi:nth-child(4n+1){background:linear-gradient(135deg,#6366f1,#8b5cf6)}
+.grid .kpi:nth-child(4n+2){background:linear-gradient(135deg,#0ea5e9,#14b8a6)}
+.grid .kpi:nth-child(4n+3){background:linear-gradient(135deg,#10b981,#84cc16)}
+.grid .kpi:nth-child(4n+4){background:linear-gradient(135deg,#f97316,#ec4899)}
+.card{border-top:3px solid transparent;border-image:linear-gradient(90deg,#6366f1,#ec4899,#f59e0b) 1 0 0 0}
+.gh{font-size:13px;margin:4px 0 8px;color:#4338ca}.gl{margin:0 0 12px;padding-left:18px;line-height:1.7}
+#bkchart svg text{font-size:11px;fill:#64748b}
 </style></head><body>
 
 <div id="login"><div class="card"><div class="brand" style="padding:0 0 16px"><div class="logo">L</div><div><b>LaneSure</b><small>Admin cockpit</small></div></div>
@@ -148,6 +163,25 @@ pre,.txt{white-space:pre-wrap;background:#f8fafd;border:1px solid var(--line);bo
  <div class="subtitle" id="subtitle"></div>
 <main>
 <div id="defpw" class="alert info" style="display:none"><span>🔑</span><div><b>You are using the default password.</b>Change it in <a href="#settings">Settings</a> before sharing this URL.</div></div>
+
+<section id="business">
+ <div class="grid g4" id="bk"></div>
+ <div class="alert info" style="margin-bottom:18px"><span>💡</span><div><b>Same team, more claims.</b> The assistant does the lookups and the arithmetic, so the desk handles two to three times the claims with the same people, and spends its time on the edge cases: fraud signals, disputes, total losses.</div></div>
+ <div class="grid g2"><div class="card"><h2>Volume and speed by month</h2><p class="sub">Claims intimated (bar) and median days from intimation to payment (line).</p><div id="bkchart"></div></div>
+  <div class="card"><h2>Baseline and target</h2><p class="sub">Measured from the database where it says so; the rest are assumptions to confirm with the desk in week 1.</p><table><thead><tr><th>KPI</th><th>Today</th><th>With the assistant</th></tr></thead><tbody id="bkbase"></tbody></table></div></div>
+ <div class="grid g2"><div class="card"><h2>Productivity by person</h2><p class="sub">Claims decided (approved, settled or rejected) by each approver: last 30 days, all time, and median days to decide.</p><table><thead><tr><th>Person</th><th>Role</th><th class="num">Last 30 days</th><th class="num">All time</th><th class="num">Median days</th></tr></thead><tbody id="bkpeople"></tbody></table></div>
+  <div class="card"><h2>Errors and the open queue</h2><p class="sub">Grievances and rejections are the measured error signals; the open queue is the work waiting.</p><div id="bkerr"></div></div></div>
+ <div class="card"><h2>Governance and MLOps by design</h2><p class="sub">Who may see what today, the rules that come next, and how quality is kept after launch.</p>
+  <div class="grid g3" style="margin:0">
+   <div><h3 class="gh">Role-based access, today</h3><table><thead><tr><th>Can</th><th>Customer</th><th>Executive</th><th>Manager</th></tr></thead><tbody>
+    <tr><td>Own claims</td><td>✅</td><td>✅</td><td>✅</td></tr><tr><td>Every claim</td><td>❌</td><td>✅</td><td>✅</td></tr>
+    <tr><td>Phone and email</td><td>own</td><td>last 4</td><td>✅</td></tr><tr><td>Aadhaar</td><td>last 4</td><td>last 4</td><td>last 4</td></tr>
+    <tr><td>SIU findings</td><td>❌</td><td>❌</td><td>✅</td></tr><tr><td>Approve or pay</td><td>❌</td><td>❌</td><td>❌ a person, outside the assistant</td></tr></tbody></table></div>
+   <div><h3 class="gh">Rule-based access, next</h3><ul class="gl"><li>A high-net-worth or VIP customer is visible to senior staff only</li><li>A claim in an SIU case is visible to managers only</li><li>No one handles a claim filed by a relative</li><li>Rules live in a policy engine, audited, never in a prompt</li></ul>
+    <h3 class="gh">DPDP</h3><ul class="gl"><li>Personal data masked by default, for every role</li><li>Every answer logged with who asked (Conversations)</li><li>Read-only database; the assistant never writes</li></ul></div>
+   <div><h3 class="gh">MLOps</h3><ul class="gl"><li>Scorer and eval sets on every change (Evaluation)</li><li>New circulars re-ingested the same day (Data room)</li><li>A manager grades a weekly sample; retrain or swap the model below 98%</li><li>Bias check: outcomes by region, garage and channel, monthly</li><li>Money is decision logic, not a black box: every rupee has a clause</li></ul><div id="bkops" class="small mut"></div></div>
+  </div></div>
+</section>
 
 <section id="dashboard">
  <div class="grid g4" id="kpis"></div>
@@ -229,7 +263,7 @@ pre,.txt{white-space:pre-wrap;background:#f8fafd;border:1px solid var(--line);bo
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const PAGES=[["Operate"],["dashboard","Dashboard","◎","How the assistant is doing right now."],["ai","AI Management","⚙","Connect AI providers, choose which models answer and read documents, and keep costs in check."],["integrations","Integrations","⧉","Voice in and out, and the data sources the assistant reads."],
+const PAGES=[["Operate"],["dashboard","Dashboard","◎","How the assistant is doing right now."],["business","Business KPIs","▲","The four numbers a claims manager and a CXO sign off on, live from the claims database, against their baseline."],["ai","AI Management","⚙","Connect AI providers, choose which models answer and read documents, and keep costs in check."],["integrations","Integrations","⧉","Voice in and out, and the data sources the assistant reads."],
  ["Knowledge"],["data","Data room","▤","Everything the assistant knows: how each file was read, classified and chunked, and whether it may ever answer."],["lab","Retrieval lab","⌕","The same question through each retrieval stage. The deciding clause should come first."],
  ["Quality"],["conversations","Conversations","≋","Every question asked: the route, each provider tried, the answer and its sources. Personal data is masked for the asker's role."],["eval","Evaluation","✓","The hackathon scorer with the AI pipeline on and off: the gap is what the models add."],["Admin"],["settings","Settings","⚿","Password, other secrets and the AI configuration."]];
 const AITABS=[["pipeline","Pipeline"],["providers","Providers"],["models","Models"],["traces","Traces"],["costs","Costs"]];
@@ -258,7 +292,7 @@ fetch("/admin/api/me").then(async r=>{const j=await r.json().catch(()=>({}));if(
 // ---------------- navigation
 function go(k){const p=PAGES.find(x=>x[0]===k)||PAGES[1];k=p[0];document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id===k));document.querySelectorAll("#nav .nv").forEach(b=>b.classList.toggle("on",b.dataset.k===k));
  $("title").textContent=p[1];$("subtitle").textContent=p[3];if(!location.hash.startsWith("#"+k))history.replaceState(null,"","#"+k);
- ({dashboard:loadDash,ai:()=>aiTab(location.hash.split("/")[1]||"pipeline"),integrations:loadIntegrations,data:loadDocs,conversations:loadTraces,eval:loadEval,settings:loadKeys})[k]?.()}
+ ({dashboard:loadDash,business:loadKpis,ai:()=>aiTab(location.hash.split("/")[1]||"pipeline"),integrations:loadIntegrations,data:loadDocs,conversations:loadTraces,eval:loadEval,settings:loadKeys})[k]?.()}
 window.addEventListener("hashchange",()=>{const k=location.hash.slice(1).split("/")[0];if(document.querySelector("section.on")?.id!==k)go(k)});
 function aiTab(t){if(!AITABS.find(x=>x[0]===t))t="pipeline";document.querySelectorAll("#aitabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));document.querySelectorAll("#ai .tab").forEach(x=>x.classList.toggle("on",x.id==="t-"+t));
  history.replaceState(null,"","#ai/"+t);({pipeline:loadPipes,providers:loadProviders,models:initModels,traces:loadUsage,costs:loadUsage})[t]()}
@@ -552,23 +586,46 @@ async function loadKeys(){const [d]=await Promise.all([J("/admin/api/keys"),getI
  <td><div class="keyrow"><input id="kv_${k.name}" type="password" autocomplete="off" placeholder="new value"><button class="btn sm pri" onclick="saveKey('${k.name}','kv_${k.name}')">Save</button>${k.source==="console"?`<button class="btn sm" onclick="clearKey('${k.name}')">Remove</button>`:""}</div></td></tr>`).join("")||'<tr><td class="empty">No other secrets.</td></tr>'}
 async function changePw(){try{await J("/admin/api/password",{method:"POST",body:JSON.stringify({current:$("pwc").value,new:$("pwn").value,username:$("pwu").value})});toast("Password changed: sign in again");showLogin()}catch(e){toast(e.message)}}
 
+
+// ---------------- business KPIs
+async function loadKpis(){const k=await J("/admin/api/kpis");const f=n=>n==null?"-":Number(n).toLocaleString("en-IN");
+ const acc=k.accuracy.payable_total?Math.round(1000*k.accuracy.payable_ok/k.accuracy.payable_total)/10:null;
+ $("bk").innerHTML=[["Claims processed",f(k.processed.month),`last 30 days · ${f(k.processed.week)} in 7 days · ${f(k.processed.today)} today`],
+  ["Time to process",`${k.time.median_days} days`,`median, intimation to payment · 90th pct ${k.time.p90_days} days`],
+  ["Accuracy",acc==null?"-":acc+"%",`${f(k.accuracy.payable_ok)} of ${f(k.accuracy.payable_total)} payables right to the rupee`],
+  ["Errors",`${k.errors.per_100} per 100`,`${f(k.errors.grievances)} grievances on ${f(k.errors.intimated)} claims`]]
+  .map(([l,n,d])=>`<div class="card kpi"><div class="l">${l}</div><div class="n">${n}</div><div class="d">${esc(d)}</div></div>`).join("");
+ $("bkbase").innerHTML=k.baseline.map(b=>`<tr><td><b>${esc(b.kpi)}</b></td><td>${esc(b.today)}</td><td>${esc(b.with_ai)}</td></tr>`).join("");
+ $("bkpeople").innerHTML=k.people.slice(0,12).map(p=>`<tr><td>${esc(p.name)} <span class="small mut">${esc(p.id)}</span></td><td>${esc(p.role.replace("_"," "))}</td><td class="num"><b>${p.last_30}</b></td><td class="num">${p.total}</td><td class="num">${p.median_days??"-"}</td></tr>`).join("");
+ const rr=k.errors.rejection_reasons.map(r=>`<tr><td>${esc(r.r)}</td><td class="num">${r.n}</td></tr>`).join("");
+ $("bkerr").innerHTML=`<table><thead><tr><th>Rejected, by reason</th><th class="num">Claims</th></tr></thead><tbody>${rr}</tbody></table>
+  <table class="mt"><thead><tr><th>Open queue, by stage</th><th class="num">Claims</th></tr></thead><tbody>${k.open.map(o=>`<tr><td>${esc(o.status)}</td><td class="num">${o.n}</td></tr>`).join("")}</tbody></table>`;
+ $("bkops").textContent=`Assistant: ${k.assistant.questions_traced} recent questions traced, ${k.assistant.answered_without_model} answered without a model. Data as of ${k.as_of}.`;
+ const ms=k.months.filter(m=>m.intimated),W=560,H=220,pl=36,pr=36,pb=28,pt=12,bw=(W-pl-pr)/ms.length,mx=Math.max(...ms.map(m=>m.intimated)),md=Math.max(...ms.map(m=>m.median_days||0),1);
+ const y=v=>H-pb-(H-pb-pt-14)*v/mx,y2=v=>H-pb-(H-pb-pt)*v/(md*2.2);
+ const bars=ms.map((m,i)=>`<rect x="${pl+i*bw+bw*.18}" y="${y(m.intimated)}" width="${bw*.64}" height="${H-pb-y(m.intimated)}" rx="4" fill="url(#bg)"/><text x="${pl+i*bw+bw/2}" y="${y(m.intimated)-4}" text-anchor="middle">${m.intimated}</text><text x="${pl+i*bw+bw/2}" y="${H-8}" text-anchor="middle">${m.month.slice(5)}/${m.month.slice(2,4)}</text>`).join("");
+ const pts=ms.map((m,i)=>m.median_days==null?null:`${pl+i*bw+bw/2},${y2(m.median_days)}`).filter(Boolean);
+ const dots=ms.map((m,i)=>m.median_days==null?"":`<circle cx="${pl+i*bw+bw/2}" cy="${y2(m.median_days)}" r="4" fill="#f97316"/><text x="${pl+i*bw+bw/2+7}" y="${y2(m.median_days)+4}" style="fill:#c2410c">${m.median_days}d</text>`).join("");
+ $("bkchart").innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%"><defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8b5cf6"/><stop offset="1" stop-color="#6366f1"/></linearGradient></defs>${bars}<polyline points="${pts.join(" ")}" fill="none" stroke="#f97316" stroke-width="2.5"/>${dots}</svg>`}
+
 // ---------------- guided tour of the cockpit: opens each page and spotlights the part that matters
 const ATOUR=[
  {page:"dashboard",el:"#nav",title:"Welcome to the admin cockpit",text:"This is where the team that runs the claims assistant watches it, configures its AI and checks its quality. The menu groups the pages: Operate, Knowledge, Quality and Admin. A 2-minute tour."},
  {page:"dashboard",el:"#kpis",title:"1. Dashboard: health at a glance",text:"Documents read and how many clause-level chunks they became, AI providers connected, AI calls today with failures and cost, and the scenario score. Most answers need no AI call: amounts, dates and refusals come from the rules engine."},
  {page:"dashboard",el:"#dpipes",card:true,title:"2. Live AI routing",text:"Which provider is serving each job right now: answering, reading scans, listening and speaking. If one fails, the next in line takes over automatically."},
  {page:"dashboard",el:"#dscore",card:true,title:"3. Scorecard",text:"The official hackathon scorer, run through the same code as the live API, so the number reflects what judges and users actually get."},
- {page:"ai",tab:"pipeline",el:"#pipes > *",title:"4. AI Management: the pipeline",text:"For each job, an ordered chain of providers with primary and fallback roles. Reorder, switch off or test any link. Open-source models on our own server are always the last fallback."},
- {page:"ai",tab:"providers",el:"#pcards",title:"5. Providers",text:"Connect any AI provider with its address and key. Keys are write-only: stored on the server and never shown again, only their last 4 characters."},
- {page:"ai",tab:"costs",el:"#ckpis",title:"6. Costs",text:"Every model call is logged with its tokens and price, by provider and model, so spend never surprises anyone."},
- {page:"integrations",el:"#voicepipes",card:true,title:"7. Integrations: voice",text:"How the assistant hears and speaks: open-source speech on our server first, then a cloud provider, then the browser's own voice."},
- {page:"data",el:"#drop",card:true,title:"8. Data room: add documents",text:"Drop in a new circular, wording or price list. It is read, classified and searchable in about a minute, with no redeploy."},
- {page:"data",el:"#docrows",card:true,title:"9. How each file was read",text:"Every file with its type, status (in force, withdrawn, draft, archived) and the reader that read it: text, OCR, spreadsheet formulas, speech. Click a file to see its chunks."},
- {page:"lab",el:"#lq",card:true,title:"10. Retrieval lab",text:"One question through keyword search, hybrid search and the full pipeline, side by side. The deciding clause should come first: this is how we find and fix retrieval misses."},
- {page:"conversations",el:"#trrows",card:true,title:"11. Conversations",text:"Every question asked, with its route, each provider tried, the answer and its sources. Personal data stays masked for the asker's role."},
- {page:"eval",el:"#scorecards",title:"12. Evaluation",text:"The scorer with AI on and off. The gap shows exactly what the models add; everything else is rules in code that can be explained clause by clause."},
- {page:"settings",el:"#pwn",card:true,title:"13. Settings",text:"Change the admin password (stored as a hash) and manage other secrets. Change the default password before sharing this URL."},
- {page:null,el:"#openasst",title:"14. Back to the assistant",text:"Open the assistant the claims desk and customers use. Everything you configure here applies to it straight away."}];
+ {page:"business",el:"#bk",title:"4. Business KPIs",text:"The four numbers a manager and a CXO sign off on, live from the claims database: claims processed, time to process, accuracy and errors, each against its baseline. Below: productivity by person, the monthly trend, and governance and MLOps by design."},
+ {page:"ai",tab:"pipeline",el:"#pipes > *",title:"5. AI Management: the pipeline",text:"For each job, an ordered chain of providers with primary and fallback roles. Reorder, switch off or test any link. Open-source models on our own server are always the last fallback."},
+ {page:"ai",tab:"providers",el:"#pcards",title:"6. Providers",text:"Connect any AI provider with its address and key. Keys are write-only: stored on the server and never shown again, only their last 4 characters."},
+ {page:"ai",tab:"costs",el:"#ckpis",title:"7. Costs",text:"Every model call is logged with its tokens and price, by provider and model, so spend never surprises anyone."},
+ {page:"integrations",el:"#voicepipes",card:true,title:"8. Integrations: voice",text:"How the assistant hears and speaks: open-source speech on our server first, then a cloud provider, then the browser's own voice."},
+ {page:"data",el:"#drop",card:true,title:"9. Data room: add documents",text:"Drop in a new circular, wording or price list. It is read, classified and searchable in about a minute, with no redeploy."},
+ {page:"data",el:"#docrows",card:true,title:"10. How each file was read",text:"Every file with its type, status (in force, withdrawn, draft, archived) and the reader that read it: text, OCR, spreadsheet formulas, speech. Click a file to see its chunks."},
+ {page:"lab",el:"#lq",card:true,title:"11. Retrieval lab",text:"One question through keyword search, hybrid search and the full pipeline, side by side. The deciding clause should come first: this is how we find and fix retrieval misses."},
+ {page:"conversations",el:"#trrows",card:true,title:"12. Conversations",text:"Every question asked, with its route, each provider tried, the answer and its sources. Personal data stays masked for the asker's role."},
+ {page:"eval",el:"#scorecards",title:"13. Evaluation",text:"The scorer with AI on and off. The gap shows exactly what the models add; everything else is rules in code that can be explained clause by clause."},
+ {page:"settings",el:"#pwn",card:true,title:"14. Settings",text:"Change the admin password (stored as a hash) and manage other secrets. Change the default password before sharing this URL."},
+ {page:null,el:"#openasst",title:"15. Back to the assistant",text:"Open the assistant the claims desk and customers use. Everything you configure here applies to it straight away."}];
 let ati=-1;
 function atEl(st){const e=document.querySelector(st.el);return e&&st.card?(e.closest(".card")||e):e}
 function atEnd(){ati=-1;["athole","atbox"].forEach(id=>$(id)&&$(id).remove());try{localStorage.setItem("lsAdminTourDone","1")}catch(e){}}

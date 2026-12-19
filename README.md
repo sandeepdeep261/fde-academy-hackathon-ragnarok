@@ -6,6 +6,12 @@ An assistant for LaneSure's motor claims desk. Customers, claims executives and 
 
 **Deployed on AWS and live now.** Open any link below in a browser: no sign-in or setup needed.
 
+> [!IMPORTANT]
+> **For the jury — the Ask API endpoint is live and open to test:**
+> **`POST https://d3sq251ehkpsps.cloudfront.net/ask`**
+> No key or login needed. Run the official scorer against it:
+> `python tools/runner.py --url https://d3sq251ehkpsps.cloudfront.net/ask --questions scenarios/questions.jsonl --out answers.jsonl`
+
 | | |
 |---|---|
 | Chat Assistant (type or speak) | [https://d3sq251ehkpsps.cloudfront.net/](https://d3sq251ehkpsps.cloudfront.net/) |

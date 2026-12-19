@@ -927,6 +927,55 @@ def run(capability, payload, only=None):
     return None, None
 
 
+def try_pipeline(cap, question=None, image=None):
+    """Runs a sample through the saved pipeline, stage by stage, as a live request would, and reports each stage."""
+    if cap not in ("llm", "ocr"):
+        raise ValueError("only the chat and OCR pipelines can be tried here")
+    if cap == "llm":
+        q = (question or "").strip()[:500] or SAMPLE_Q
+        payload = {"system": "Answer only from this clause.\n" + SAMPLE_CLAUSE, "user": q, "max_tokens": 400}
+    else:
+        payload = {"image": image or _sample_image()}
+    steps, answer, by, t_all = [], None, None, time.time()
+    for p in providers(cap):
+        row = {"id": p["id"], "slot": p.get("slot"), "label": p.get("label"), "model": p.get("model") or p.get("kind")}
+        stt = status(p)
+        if not p.get("enabled", True):
+            steps.append({**row, "outcome": "skipped", "detail": "switched off"}); continue
+        if p.get("kind") == "browser":
+            continue
+        if not stt["ready"]:
+            steps.append({**row, "outcome": "skipped", "detail": stt["why_not"]}); continue
+        if stt["circuit_open"]:
+            steps.append({**row, "outcome": "skipped", "detail": "paused after repeated failures"}); continue
+        if p.get("kind") == "ollama_chat":
+            row["model"] = stt.get("model")
+        t = time.time()
+        try:
+            out = ADAPTERS[p["kind"]](p, dict(payload))
+            if not out:
+                raise RuntimeError("empty reply")
+            ms = int((time.time() - t) * 1000)
+            _record(p, True, ms)
+            steps.append({**row, "outcome": "answered", "ms": ms})
+            answer, by = out, p["id"]
+            break
+        except NotAvailable as e:
+            steps.append({**row, "outcome": "skipped", "detail": str(e)})
+        except Exception as e:
+            ms = int((time.time() - t) * 1000)
+            _record(p, False, ms, f"{type(e).__name__}: {str(e)[:120]}")
+            steps.append({**row, "outcome": "failed", "ms": ms, "detail": f"{type(e).__name__}: {str(e)[:160]}"})
+    verdict = None
+    if answer and cap == "ocr" and image is None:
+        hits = sum(1 for x in SAMPLE_OCR if x in answer)
+        verdict = "right" if hits == 3 else ("partly right" if hits else "wrong")
+    if answer and cap == "llm" and not question:
+        verdict = "right" if "48" in answer else "wrong"
+    return {"steps": steps, "answer": (answer or "")[:2000], "answered_by": by, "ms": int((time.time() - t_all) * 1000),
+            "verdict": verdict, "question": payload.get("user")}
+
+
 # ------------------------------------------------------------------ adapters
 def _note_usage(resp):
     u = getattr(resp, "usage", None)

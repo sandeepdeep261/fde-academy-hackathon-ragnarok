@@ -30,6 +30,46 @@ main{padding:18px 32px 70px;max-width:1400px}section{display:none}section.on{dis
 .dot{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}
 .btn{cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--tx);border-radius:10px;padding:8px 14px;font:inherit;font-weight:600}
 .btn:hover{border-color:#c7cfdd;background:#fafbfe}.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}.btn.pri:hover{background:#3730a3}
+/* ---- pipeline: stage cards, model picker, try it */
+.pwrap{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:start;margin-bottom:22px}@media(max-width:1180px){.pwrap{grid-template-columns:minmax(0,1fr)}.tryc{position:static}}
+.phead{display:flex;align-items:flex-start;gap:16px;margin-bottom:14px}.phead h2{margin:0 0 2px}.phead .sp{flex:1}
+.stgs{position:relative}.stg{position:relative;display:flex;gap:14px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:14px;box-shadow:var(--sh)}
+.stg:not(:last-child)::after{content:"";position:absolute;left:37px;bottom:-15px;height:14px;border-left:2px solid var(--line)}
+.stg.os{background:#fcfaff;border-color:#e6d9fc}.stg.builtin{background:#f6fcf9;border-color:#cdeedd}.stg.off{opacity:.62}
+.stg .num{width:38px;height:38px;flex:none;border-radius:50%;display:grid;place-items:center;font-weight:700;border:1.5px solid #c7d2fe;color:var(--acc);background:var(--acc2)}
+.stg.os .num{border-color:#d8c4fb;color:var(--os);background:var(--osb);font-size:12px}.stg.builtin .num{border-color:#b6e5cd;color:var(--ok);background:var(--okb)}
+.stg .body{flex:1;min-width:0}.stg .t{display:flex;align-items:center;gap:10px}.stg .t b{font-size:16px}.stg .t .sp{flex:1}
+.stg .d{color:var(--mut);font-size:13px;margin:2px 0 10px}
+.mbox{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:12px;padding:11px 14px;background:#fff}
+.mbox .mn{font-weight:650;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mbox .mi{font:12px ui-monospace,Menlo,monospace;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mbox .mp{text-align:right;white-space:nowrap}.mbox .mp b{font:600 14px ui-monospace,Menlo,monospace}.mbox .mp div{font-size:11.5px;color:var(--mut)}
+.mbox.empty{border-style:dashed;justify-content:space-between;color:var(--mut);background:#fbfcfe}
+.lnk{all:unset;cursor:pointer;color:var(--acc);font-weight:650;font-size:13.5px;padding:4px 6px;border-radius:7px;white-space:nowrap}.lnk:hover{background:var(--acc2)}.lnk.red{color:var(--bad)}.lnk.red:hover{background:var(--badb)}
+.sfoot{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:12.5px;color:var(--mut);flex-wrap:wrap}.sfoot .sp{flex:1}
+.addstg{all:unset;box-sizing:border-box;cursor:pointer;display:flex;gap:12px;align-items:center;width:100%;border:1.5px dashed #c7d2fe;border-radius:14px;padding:14px 18px;color:var(--acc);font-weight:650;margin-bottom:14px;background:#fbfbff}.addstg:hover{background:var(--acc2)}
+.tryc{position:sticky;top:14px}.tryc textarea{width:100%;min-height:84px;resize:vertical;margin:10px 0}
+.drop{display:block;border:1.5px dashed #cbd5e1;border-radius:12px;padding:20px;text-align:center;color:var(--mut);cursor:pointer;margin:12px 0;font-size:13px}.drop:hover{border-color:var(--acc);background:#fafbff}.drop img{max-width:100%;max-height:120px;border-radius:8px;margin-top:6px}
+.trace{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}.trace .tr{display:flex;gap:8px;font-size:12.5px;padding:4px 0;align-items:flex-start}.trace .ic{width:18px;flex:none;text-align:center}
+.trace .ans{margin-top:10px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;white-space:pre-wrap;max-height:220px;overflow:auto}
+.pk{position:fixed;inset:0;background:rgba(17,28,51,.42);display:none;place-items:center;z-index:30;padding:20px}.pk.on{display:grid}
+.pkbox{width:min(1120px,100%);height:min(780px,calc(100vh - 40px));background:#fff;border-radius:18px;box-shadow:0 30px 80px rgba(17,28,51,.3);display:flex;flex-direction:column;overflow:hidden}
+.pkhd{display:flex;gap:16px;padding:22px 28px 16px;border-bottom:1px solid var(--line)}.pkhd h2{margin:0 0 3px;font-size:21px}
+.pkbd{flex:1;display:grid;grid-template-columns:250px minmax(0,1fr);min-height:0}
+.pkprov{border-right:1px solid var(--line);padding:16px 14px;overflow:auto}.pkprov h4{margin:0 0 10px 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8}
+.pv{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;padding:10px 12px;border-radius:12px;border:1.5px solid transparent;margin-bottom:6px}.pv:hover{background:var(--bg)}.pv.on{background:var(--acc2);border-color:#c7d2fe}
+.pv b{display:flex;align-items:center;gap:8px;font-size:14px}.pv small{display:block;color:var(--mut);font-size:12px;margin:2px 0 0 16px}.pv small em{font-style:normal;color:var(--ok);font-weight:600}
+.cdot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}.cdot.no{background:#f59e0b}
+.pkmain{display:flex;flex-direction:column;min-height:0;padding:16px 22px 12px}
+.pkbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.pkbar .srch{flex:1;min-width:220px;position:relative}.pkbar .srch input{width:100%;padding-left:34px}.pkbar .srch span{position:absolute;left:12px;top:9px;color:var(--mut)}
+.chipt{all:unset;cursor:pointer;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:600;color:#475569;white-space:nowrap}.chipt.on{background:var(--acc2);border-color:#c7d2fe;color:var(--acc)}
+.pklist{flex:1;overflow:auto;border:1px solid var(--line);border-radius:14px}
+.mrow{display:flex;gap:14px;align-items:center;padding:13px 16px;border-bottom:1px solid var(--line2)}.mrow:hover{background:#fafbfe}.mrow.cur{background:#f5f6ff}
+.mrow .rd{width:18px;height:18px;border-radius:50%;border:2px solid #cbd5e1;flex:none}.mrow.cur .rd{border:5px solid var(--acc)}
+.mrow .mm{flex:1;min-width:0}.mrow .mm b{display:block;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mrow .mm code{font:12px ui-monospace,Menlo,monospace;color:var(--mut)}
+.mrow .bdg{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}.mrow .pr{text-align:right;white-space:nowrap;min-width:92px}.mrow .pr b{font:600 13.5px ui-monospace,Menlo,monospace}.mrow .pr div{font-size:11.5px;color:var(--mut)}
+.mrow .tres{font-size:11.5px;color:var(--mut);margin-top:3px;max-width:520px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pknote{font-size:12px;color:var(--mut);padding-top:10px}
+.btn.choose{background:#6d28d9;border-color:#6d28d9;color:#fff}.btn.choose:hover{background:#5b21b6}
 .btn.sm{padding:5px 10px;font-size:12.5px;border-radius:8px}.btn.ghost{border-color:transparent;background:transparent;color:var(--mut)}.btn:disabled{opacity:.45;cursor:not-allowed}
 input,select,textarea{border:1px solid var(--line);background:#fff;color:var(--tx);border-radius:10px;padding:8px 11px;font:inherit;outline:none}
 input:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc2)}
@@ -174,6 +214,15 @@ pre,.txt{white-space:pre-wrap;background:#f8fafd;border:1px solid var(--line);bo
 </section>
 </main></div></div>
 
+<div class="pk" id="picker" onclick="if(event.target===this)closePick()"><div class="pkbox">
+ <div class="pkhd"><div style="flex:1"><h2 id="pkt">Choose a model</h2><div class="sub" style="margin:0">Pick a provider, then a model. Test any model on a sample before you choose it.</div></div><button class="btn ghost" onclick="closePick()" style="font-size:18px;align-self:flex-start">✕</button></div>
+ <div class="pkbd"><div class="pkprov"><h4>Providers</h4><div id="pkprov"></div></div>
+  <div class="pkmain"><div class="row between" style="margin-bottom:10px"><div><b id="pkpn" style="font-size:17px">All providers</b><div class="small mut" id="pkpc"></div></div><label class="chipt" id="pktested"><input type="checkbox" style="display:none" onchange="PK.tested=this.checked;this.parentNode.classList.toggle('on',this.checked);drawPick()">✓ Tested only</label></div>
+   <div class="pkbar"><div class="srch"><span>⌕</span><input id="pkq" placeholder="Search, e.g. gpt-oss, gemini, qwen, llama" oninput="PK.q=this.value;drawPick()"></div>
+    <select id="pks" onchange="PK.sort=this.value;drawPick()"><option value="cheap">Cheapest first</option><option value="best">Best tested first</option><option value="dear">Most capable (priciest) first</option><option value="name">Name A–Z</option></select>
+    <button class="chipt" id="pkfree" onclick="PK.free=!PK.free;this.classList.toggle('on',PK.free);drawPick()">Free only</button>
+    <button class="chipt" id="pkvis" onclick="PK.vision=!PK.vision;this.classList.toggle('on',PK.vision);drawPick()">Reads images</button></div>
+   <div class="pklist" id="pklist"></div><div class="pknote" id="pknote"></div></div></div></div></div>
 <div class="drawer" id="drawer" onclick="if(event.target===this)closeDrawer()"><div class="pane"><div class="hd"><div><h2 id="dtitle">Add provider</h2><div class="mut" id="dsub">Step 1 of 3 · choose the provider</div></div><button class="btn ghost" onclick="closeDrawer()" style="font-size:18px">✕</button></div><div class="bd" id="dbody"></div><div class="fo" id="dfoot"></div></div></div>
 <div id="toast"></div>
 
@@ -309,7 +358,91 @@ async function drawPipes(caps,target,withAlerts){const [p]=await Promise.all([J(
   const last=cap==="llm"?`<div class="step builtin"><div class="slot"><span>Always</span><span class="pill ok">built in</span></div><b>Rules engine + extractive answer</b><div class="meta">Amounts, dates, approvals and refusals are computed in code; open questions get the best-ranked passage with its source.</div></div>`:
    cap==="ocr"?`<div class="step builtin"><div class="slot"><span>Always</span><span class="pill ok">built in</span></div><b>Text layer + read cache</b><div class="meta">Each file is read once and cached by hash; an illegible page is marked unreadable, never guessed.</div></div>`:'';
   return `<div class="card"><div class="row between"><div><h2>${CAPS[cap][0]} pipeline</h2><p class="sub" style="margin:0">${CAPS[cap][1]}</p></div><div class="row" style="gap:14px;flex-wrap:nowrap"><label class="row small" style="gap:8px;flex-wrap:nowrap;white-space:nowrap" title="Run our own open-source engines before the cloud stages; the browser stays last"><span class="sw"><input type="checkbox" ${P.local_first?"checked":""} onchange="setOrder('${cap}',this.checked)"><i></i></span>Open-source first</label><button class="btn pri" onclick="savePipe('${cap}')">Save</button></div></div><div class="flow mt">${chain}${last||'<div class="small mut" style="align-self:center">end</div>'}</div></div>`}).join("")}
-const loadPipes=()=>drawPipes(["llm","ocr"],"pipes",true);
+// ---------------- chat and OCR pipelines: stage cards, model picker, try it
+let PCAT=null,PIPE=null;
+const SLOTN=["Primary","Secondary","Tertiary"],SLOTD=["First model asked, for every request.","Used when the primary fails, times out or is paused.","Last cloud model, when both stages above fail."];
+const pmoney=v=>v==null?"–":v===0?"free":"$"+(v>=0.01?v.toFixed(3):Number(v.toPrecision(2)).toFixed(Math.max(4,1-Math.floor(Math.log10(v))+1)));
+const PSRC={provider:"Provider price",reference:"Reference price","set by you":"Your price",free:"Free",unknown:"Price unknown"};
+const VERD={right:["ok","Right"],"partly right":["warn","Partly right"],wrong:["bad","Wrong"],failed:["bad","Failed"]};
+const vpill=t=>t&&VERD[t.verdict]?`<span class="pill ${VERD[t.verdict][0]}" title="${esc(t.detail||"")}">${VERD[t.verdict][1]}</span>`:"";
+const crow=(iid,m)=>(PCAT||[]).find(r=>r.integration===iid&&r.model===m);
+async function loadCat(force){if(!PCAT||force)PCAT=(await J("/admin/api/catalog")).models;return PCAT}
+async function loadPipes(){const [p]=await Promise.all([J("/admin/api/pipelines"),getInteg(),loadCat()]);PIPE=p.pipelines;
+ const bad=["llm","ocr"].flatMap(c=>[...PIPE[c].slots,...PIPE[c].fallback]).filter(x=>x.circuit_open||(x.last_error&&x.enabled));
+ $("alerts").innerHTML=bad.map(x=>`<div class="alert ${x.circuit_open?"":"bad"}"><span>⚠</span><div><b>${esc(x.label)}: ${x.circuit_open?"paused for 60 s":"failing"}</b><span class="small">${x.failures} failed of ${x.calls} calls · ${esc(x.last_error||"")}. Requests skip it and go to the next stage.</span></div></div>`).join("");
+ $("pipes").innerHTML=["llm","ocr"].map(drawPipe).join("")}
+function drawPipe(cap){const P=PIPE[cap],cfg=P.config,unit=cap==="ocr"?"a read":"an answer";
+ const cloud=cfg.map((c,n)=>stageCard(cap,n,c,P.slots.find(s=>s.slot===SLOTN[n].toLowerCase()),unit)).join("")+(cfg.length<3?`<button class="addstg" onclick="openPick('${cap}',${cfg.length})"><span class="num" style="width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--acc2)">＋</span>Add a ${SLOTN[cfg.length].toLowerCase()} stage<span class="small mut" style="font-weight:400">${cfg.length?"a backup when the stages above fail":"choose the first model"}</span></button>`:"");
+ const os=P.fallback.filter(f=>f.kind!=="browser").map(f=>osCard(cap,f,P.local_first)).join("");
+ const built=cap==="llm"?builtCard("Rules engine and extractive answers","Always on. Amounts, dates, approvals and refusals are computed in code; when every model is down, the best-ranked passage is quoted with its source."):builtCard("Text layer and read cache","Always on. Each file is read once and cached by its hash; an illegible page is marked unreadable, never guessed.");
+ return `<div class="phead"><div><h2>${CAPS[cap][0]} pipeline</h2><div class="sub" style="margin:0">${CAPS[cap][1]} Stages run top to bottom; changes apply at once.</div></div><div class="sp"></div>
+  <label class="row small" style="gap:8px;white-space:nowrap" title="Run our own open-source engine before the cloud stages"><span class="sw"><input type="checkbox" ${P.local_first?"checked":""} onchange="setOrder('${cap}',this.checked)"><i></i></span>Open-source first</label></div>
+  <div class="pwrap"><div class="stgs">${P.local_first?os+cloud:cloud+os}${built}</div>${tryCard(cap)}</div>`}
+function stageCard(cap,n,c,live,unit){const r=crow(c.integration,c.model),ig=INTEG.find(i=>i.id===c.integration),off=live&&!live.enabled;
+ const nokey=ig&&!ig.connected?`<div class="small" style="color:var(--warn);margin-top:8px">⚠ ${esc(ig.name)} has no API key yet: add it in <a href="#ai/providers">Providers</a>. Until then this stage is skipped.</div>`:"";
+ return `<div class="stg${off?" off":""}"><div class="num">${n+1}</div><div class="body"><div class="t"><b>${SLOTN[n]}</b>${live?st(live):""}<span class="sp"></span>${live?`<span class="sw" title="${live.enabled?"Switch this stage off":"Switch this stage on"}"><input type="checkbox" ${live.enabled?"checked":""} onchange="setOn('${live.id}',this.checked)"><i></i></span>`:""}</div>
+  <div class="d">${SLOTD[n]}</div>
+  <div class="mbox"><div style="flex:1;min-width:0"><div class="mn">${esc(r?.name||c.model)}</div><div class="mi">${esc(c.model)} · ${esc(ig?.name||c.integration)}</div></div>${vpill(r?.test)}
+   <div class="mp"><b>${r?pmoney(r.per_answer):"–"}</b><div>${unit} · ${esc(PSRC[r?.price_source]||"price unknown")}</div></div><button class="lnk" onclick="openPick('${cap}',${n})">Change</button><button class="lnk red" title="Remove this stage" onclick="removeStage('${cap}',${n})">✕</button></div>${nokey}
+  <div class="sfoot"><span>${live?`Since restart: <b style="color:var(--ok)">${live.calls-live.failures} answered</b> · ${live.failures} failed${live.last_ms!=null?" · last "+live.last_ms+" ms":""}`:""}</span><span class="sp"></span>${live?`<button class="btn sm" onclick="test('${live.id}',this)">⚡ Test this stage</button>`:""}</div>${live?`<div id="t_${live.id}" class="mono small mut"></div>`:""}</div></div>`}
+function osCard(cap,f,first){const sel=f.kind==="ollama_chat"?(f.installed&&f.installed.length?`<select onchange="setLocalModel('${f.id}',this.value)" style="max-width:230px">${f.installed.map(m=>`<option ${m===f.model?"selected":""}>${esc(m)}</option>`).join("")}</select>`:`<span class="small" style="color:var(--warn)">No model installed: run <span class="mono">ollama pull qwen2.5:1.5b</span></span>`):"";
+ return `<div class="stg os${f.enabled?"":" off"}"><div class="num">OS</div><div class="body"><div class="t"><b>${first?"Open source, first":"Open-source fallback"}</b>${st(f)}<span class="sp"></span><span class="sw"><input type="checkbox" ${f.enabled?"checked":""} onchange="setOn('${f.id}',this.checked)"><i></i></span></div>
+  <div class="d">Runs on our own server: free and private, slower than the cloud. ${first?"Asked before the cloud stages.":"Used when every cloud stage fails."}</div>
+  <div class="mbox"><div style="flex:1;min-width:0"><div class="mn">${esc(f.label)}</div><div class="mi">${esc(f.model||f.kind)} · our server</div></div><div class="mp"><b>free</b><div>open source</div></div>${sel}</div>
+  <div class="sfoot"><span>Since restart: <b style="color:var(--ok)">${f.calls-f.failures} answered</b> · ${f.failures} failed${f.last_ms!=null?" · last "+f.last_ms+" ms":""}</span><span class="sp"></span><button class="btn sm" onclick="test('${f.id}',this)">⚡ Test this stage</button></div><div id="t_${f.id}" class="mono small mut"></div></div></div>`}
+const builtCard=(t,d)=>`<div class="stg builtin"><div class="num">✓</div><div class="body"><div class="t"><b>${t}</b><span class="pill ok">built in</span></div><div class="d" style="margin:2px 0 0">${d}</div></div></div>`;
+async function savePipeSlots(cap,slots,msg){try{await J("/admin/api/pipelines/"+cap,{method:"PUT",body:JSON.stringify(slots)});toast(msg);await loadCat(true);loadPipes()}catch(e){toast(e.message)}}
+function removeStage(cap,n){const c=PIPE[cap].config.slice();if(!confirm(`Remove the ${SLOTN[n].toLowerCase()} stage (${c[n].model})? The stages below move up.`))return;c.splice(n,1);savePipeSlots(cap,c,`${SLOTN[n]} stage removed`)}
+// try it
+function tryCard(cap){return cap==="llm"?`<div class="card tryc"><h3 style="margin:0 0 4px">Try it</h3><div class="sub" style="margin:0">Run a question through the saved pipeline, top to bottom, exactly as a live request would. It answers from a sample policy clause.</div>
+  <textarea id="tq_llm">Within how many hours must a theft be reported to LaneSure? Answer in one sentence and cite the clause.</textarea><button class="btn pri" style="width:100%" onclick="tryPipe('llm',this)">▶ Run through the pipeline</button><div id="tr_llm"></div></div>`
+ :`<div class="card tryc"><h3 style="margin:0 0 4px">Try it</h3><div class="sub" style="margin:0">Read an image through the saved pipeline, even a stage that is switched off is reported. Nothing is saved.</div>
+  <label class="drop" id="tdrop"><input type="file" accept="image/*" style="display:none" onchange="pickImg(this)"><div style="font-size:22px">⇪</div>Choose a scan or screenshot, or leave empty to use the built-in sample garage estimate<div id="timg"></div></label>
+  <button class="btn pri" style="width:100%" onclick="tryPipe('ocr',this)">▶ Run the sample</button><div id="tr_ocr"></div></div>`}
+let TRYIMG=null;
+function pickImg(inp){const f=inp.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{TRYIMG=rd.result;$("timg").innerHTML=`<img src="${TRYIMG}"><div class="small">${esc(f.name)} · <a href="#" onclick="event.preventDefault();event.stopPropagation();TRYIMG=null;$('timg').innerHTML=''">use the sample instead</a></div>`};rd.readAsDataURL(f)}
+async function tryPipe(cap,b){const out=$("tr_"+cap);b.disabled=true;const t0=b.textContent;b.textContent="Running…";out.innerHTML=`<div class="trace small mut">Asking the stages in order…</div>`;
+ try{const body=cap==="llm"?{question:$("tq_llm").value}:(TRYIMG?{image:TRYIMG}:{});const r=await J(`/admin/api/pipelines/${cap}/try`,{method:"POST",body:JSON.stringify(body)});
+  const ic={answered:"✅",failed:"❌",skipped:"⏭"};
+  out.innerHTML=`<div class="trace">${r.steps.map(s=>`<div class="tr"><span class="ic">${ic[s.outcome]}</span><div><b>${esc(s.label)}</b> <span class="mut">${esc(s.outcome)}${s.ms!=null?" · "+s.ms+" ms":""}</span>${s.detail?`<div class="mut" style="font-size:11.5px">${esc(s.detail)}</div>`:""}</div></div>`).join("")||'<div class="small mut">No stage is set up.</div>'}
+   ${r.answered_by?`<div class="ans">${esc(r.answer)}</div><div class="row mt" style="gap:8px">${r.verdict?vpill({verdict:r.verdict}):""}<span class="small mut">${r.ms} ms in all</span></div>`:`<div class="alert bad mt"><span>⚠</span><div><b>No stage answered.</b>${cap==="llm"?"Live users still get the rules engine and quoted passages.":"Documents still use their text layer."}</div></div>`}</div>`;
+  loadCat(true)}catch(e){out.innerHTML=`<div class="alert bad mt"><span>⚠</span><div>${esc(e.message)}</div></div>`}b.disabled=false;b.textContent=t0}
+// model picker
+let PK={};
+async function openPick(cap,n){PK={cap,n,prov:"all",q:"",sort:"cheap",tested:false,free:false,vision:cap==="ocr",lim:120};await loadCat();
+ const cur=PIPE[cap].config[n];if(cur)PK.prov=cur.integration;
+ $("pkt").textContent=`Choose the ${SLOTN[n].toLowerCase()} ${cap==="ocr"?"OCR / vision":"chat"} model`;$("pkq").value="";$("pks").value="cheap";
+ $("pkfree").classList.remove("on");$("pkvis").classList.toggle("on",PK.vision);$("pktested").classList.remove("on");$("pktested").querySelector("input").checked=false;
+ $("picker").classList.add("on");drawPick();setTimeout(()=>$("pkq").focus(),60)}
+function closePick(){$("picker").classList.remove("on")}
+addEventListener("keydown",e=>{if(e.key==="Escape"&&$("picker").classList.contains("on"))closePick()});
+const capOK=r=>{const ig=INTEG.find(i=>i.id===r.integration);return ig&&ig.capabilities.includes(PK.cap)};
+const isVis=r=>r.vision===true||r.vision==="likely";
+function pickRows(prov){return PCAT.filter(r=>capOK(r)&&(prov==="all"||r.integration===prov)&&(!PK.vision||isVis(r)))}
+function drawPick(){const provs=[...new Set(PCAT.filter(capOK).map(r=>r.integration))];
+ $("pkprov").innerHTML=provs.map(id=>{const ig=INTEG.find(i=>i.id===id),rs=pickRows(id),t=rs.filter(r=>r.test).length;
+  return `<button class="pv ${PK.prov===id?"on":""}" onclick="PK.prov='${id}';PK.lim=120;drawPick()"><b><span class="cdot ${ig.connected?"":"no"}" title="${ig.connected?"connected":"no API key yet"}"></span>${esc(ig.name)}</b><small>${rs.length} models${t?` · <em>${t} tested</em>`:""}${ig.connected?"":" · no key"}</small></button>`}).join("")+
+  `<button class="pv ${PK.prov==="all"?"on":""}" onclick="PK.prov='all';PK.lim=120;drawPick()" style="border:1px dashed var(--line)"><b>☰ All providers</b><small>${pickRows("all").length} models</small></button>`;
+ const ig=INTEG.find(i=>i.id===PK.prov),q=PK.q.trim().toLowerCase(),cur=PIPE[PK.cap].config[PK.n]||{};
+ let rs=pickRows(PK.prov).filter(r=>(!q||(r.name+" "+r.model).toLowerCase().includes(q))&&(!PK.tested||r.test)&&(!PK.free||r.per_answer===0&&r.price_source!=="unknown"));
+ const vr={right:0,"partly right":1,wrong:2,failed:3},pa=r=>r.price_source==="unknown"?1e9:r.per_answer;
+ rs.sort(PK.sort==="name"?(a,b)=>a.name.localeCompare(b.name):PK.sort==="dear"?(a,b)=>(b.price_source==="unknown"?-1:b.per_answer)-(a.price_source==="unknown"?-1:a.per_answer):PK.sort==="best"?(a,b)=>(vr[a.test?.verdict]??9)-(vr[b.test?.verdict]??9)||pa(a)-pa(b):(a,b)=>pa(a)-pa(b));
+ rs.sort((a,b)=>(b.integration===cur.integration&&b.model===cur.model)-(a.integration===cur.integration&&a.model===cur.model));
+ $("pkpn").textContent=PK.prov==="all"?"All providers":ig.name;
+ $("pkpc").textContent=`${rs.length} model${rs.length===1?"":"s"}${PK.vision?" that read images":""}${ig&&!ig.connected?" · add its API key in Providers to use them":""}`;
+ const unit=PK.cap==="ocr"?"a read":"an answer";
+ $("pklist").innerHTML=rs.length?rs.slice(0,PK.lim).map(r=>{const isCur=r.integration===cur.integration&&r.model===cur.model,k=r.integration+"|"+r.model;
+  const used=(r.used_in||[]).filter(u=>!isCur||u!==`${PK.cap==="ocr"?"OCR":"Chat"} ${SLOTN[PK.n].toLowerCase()}`);
+  return `<div class="mrow ${isCur?"cur":""}"><span class="rd"></span><div class="mm"><b>${esc(r.name)}</b><code>${esc(r.model)}${PK.prov==="all"?" · "+esc(r.provider):""}</code>
+   <div class="bdg">${vpill(r.test)}<span class="pill ${r.price_source==="provider"||r.price_source==="free"?"ok":r.price_source==="unknown"?"warn":""}">${esc(PSRC[r.price_source]||r.price_source)}</span>${isVis(r)?'<span class="pill os">reads images</span>':""}${isCur?'<span class="pill acc">current</span>':""}${used.map(u=>`<span class="pill" title="already used in this stage">${esc(u)}</span>`).join("")}</div>
+   ${r.test?`<div class="tres" title="${esc(r.test.detail||"")}">${esc((r.test.detail||"").slice(0,140))}${r.test.ms?" · "+r.test.ms+" ms":""}</div>`:""}</div>
+   <div class="pr"><b>${pmoney(r.per_answer)}</b><div>${unit}</div></div><button class="btn sm" data-k="${esc(k)}" onclick="testPick(this)">⚡ ${r.test?"Retest":"Test"}</button>${isCur?`<button class="btn sm" disabled>Chosen</button>`:`<button class="btn sm choose" data-k="${esc(k)}" onclick="choosePick(this)">Choose</button>`}</div>`}).join("")+(rs.length>PK.lim?`<div style="padding:12px;text-align:center"><button class="btn sm" onclick="PK.lim+=200;drawPick()">Show ${Math.min(200,rs.length-PK.lim)} more</button></div>`:"")
+  :`<div style="padding:40px;text-align:center" class="mut">No models match.${PK.vision?" Turn off <b>Reads images</b> to see every model.":""}${ig&&!ig.models_count?" Press <b>Sync models</b> on its card in Providers.":""}</div>`;
+ const tpa=PCAT.length?"":"";$("pknote").textContent=`Prices assume a typical ${PK.cap==="ocr"?"page":"answer"} (or the measured average once there are real calls). Test runs one sample: a claims question, or a sample garage estimate for models that read images.`}
+async function testPick(b){const [iid,...m]=b.dataset.k.split("|"),model=m.join("|");b.disabled=true;b.textContent="Testing…";
+ try{const r=await J(`/admin/api/models/${iid}/test`,{method:"POST",body:JSON.stringify({model})});const row=crow(iid,model);if(row)row.test=r;toast(`${model}: ${r.verdict}${r.ms?" · "+r.ms+" ms":""}`)}catch(e){toast(e.message)}drawPick()}
+function choosePick(b){const [iid,...m]=b.dataset.k.split("|"),model=m.join("|"),c=PIPE[PK.cap].config.slice();c[PK.n]={integration:iid,model};
+ const ig=INTEG.find(i=>i.id===iid);closePick();savePipeSlots(PK.cap,c,`${SLOTN[PK.n]} ${PK.cap==="ocr"?"OCR":"chat"} model: ${model}${ig&&!ig.connected?" (add the "+ig.name+" key to use it)":""}`)}
 function pipeIntegChanged(cap,n){const i=INTEG.find(x=>x.id===$(`ps_${cap}_${n}`).value),dl=$(`dl_${cap}_${n}`);if(i){const s=i.suggested?.[cap]||[];dl.innerHTML=s.map(m=>`<option value="${esc(m)}">`).join("");$(`pm_${cap}_${n}`).value=s[0]||""}}
 async function savePipe(cap){const slots=[0,1,2].map(n=>({integration:$(`ps_${cap}_${n}`).value,model:$(`pm_${cap}_${n}`).value.trim(),voice:$(`pv_${cap}_${n}`)?.value||""})).filter(s=>s.integration||s.model);
  try{await J("/admin/api/pipelines/"+cap,{method:"PUT",body:JSON.stringify(slots)});toast("Saved: in use now");refresh()}catch(e){toast(e.message)}}

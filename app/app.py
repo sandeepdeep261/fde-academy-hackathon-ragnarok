@@ -1447,6 +1447,19 @@ def admin_local_model(pid: str, body: dict = Body(...)):
     return admin_pipelines()
 
 
+@app.post("/admin/api/pipelines/{cap}/try")
+def admin_try_pipeline(cap: str, body: dict = Body(default={})):
+    """Run a sample, or the admin's own question or image, through the saved pipeline."""
+    _admin("")
+    img = None
+    if body.get("image"):
+        try:
+            img = base64.b64decode(str(body["image"]).split(",", 1)[-1])[:8_000_000]
+        except Exception:
+            raise HTTPException(status_code=400, detail="the image could not be read")
+    return _bad(providers.try_pipeline, cap, body.get("question"), img)
+
+
 @app.put("/admin/api/pipelines/{cap}/order")
 def admin_pipeline_order(cap: str, body: dict = Body(...)):
     """Open-source first or cloud first for one job."""

@@ -884,12 +884,21 @@ def status(p):
             "last_error": h.get("last_error"), "circuit_open": h.get("open_until", 0) > time.time()}
 
 
-def run(capability, payload, only=None):
-    """Try the capability's enabled providers in order. Returns (result, provider_id) or (None, None)."""
+def cloud_ready(capability="llm"):
+    """True when a cloud (not self-hosted) provider in the pipeline is ready to answer."""
+    return not MODELS_OFF.get() and any(p.get("enabled", True) and not p.get("open_source") and status(p)["ready"]
+                                        and not status(p)["circuit_open"] for p in providers(capability))
+
+
+def run(capability, payload, only=None, cloud_only=False):
+    """Try the capability's enabled providers in order. Returns (result, provider_id) or (None, None).
+    cloud_only skips self-hosted models (for quick extra calls such as understanding a question)."""
     if capability == "llm" and MODELS_OFF.get():
         tr.event("provider", capability=capability, provider="-", outcome="skipped: models switched off for this run")
         return None, None
     chain = [get(only)] if only else [p for p in providers(capability) if p.get("enabled", True)]
+    if cloud_only:
+        chain = [p for p in chain if not p.get("open_source")]
     for p in chain:
         h = _health.setdefault(p["id"], {"calls": 0, "failures": 0, "streak": 0})
         if not only and h.get("open_until", 0) > time.time():

@@ -28,7 +28,7 @@ def available():
 
 
 @lstrace.traceable("model pipeline", run_type="llm", process_inputs=lstrace.chat_inputs, process_outputs=lstrace.chat_outputs)
-def complete(system, user, max_tokens=900):
+def complete(system, user, max_tokens=900, cloud_only=False):
     if providers.MODELS_OFF.get():      # scorecard "without AI": no model, and no cached model answer either
         lstrace.note(skipped="models switched off")
         return None
@@ -36,7 +36,7 @@ def complete(system, user, max_tokens=900):
     if key in _cache:
         lstrace.note(cache="hit")
         return _cache[key]
-    text, _pid = providers.run("llm", {"system": system, "user": user, "max_tokens": max_tokens})
+    text, _pid = providers.run("llm", {"system": system, "user": user, "max_tokens": max_tokens}, cloud_only=cloud_only)
     if text and text.strip():
         _cache[key] = text
         try:
@@ -48,8 +48,8 @@ def complete(system, user, max_tokens=900):
     return None
 
 
-def complete_json(system, user, max_tokens=900):
-    text = complete(system, user, max_tokens)
+def complete_json(system, user, max_tokens=900, cloud_only=False):
+    text = complete(system, user, max_tokens, cloud_only=cloud_only)
     if not text:
         return None
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)

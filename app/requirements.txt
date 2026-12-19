@@ -5,6 +5,8 @@ rank-bm25
 openai
 # Optional: traces every question in LangSmith when LANGSMITH_API_KEY is set
 langsmith
+# The AI router (router_graph.py), used when a cloud model is ready
+langgraph
 pymupdf
 pdfplumber
 openpyxl

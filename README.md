@@ -22,7 +22,7 @@ An assistant for LaneSure's motor claims desk. Customers, claims executives and 
 flowchart LR
     U([Customer / Executive / Manager]) -->|POST /ask, or voice page| S
     subgraph Assistant [FastAPI container]
-      S["Safety<br/>role, refusals, authorisation"] --> RT{"Router<br/>kind of question"}
+      S["Safety<br/>role, refusals, authorisation"] --> UG["LangGraph: understand<br/>(when a cloud model is ready)<br/>intent, claim, restated question"] --> RT{"Router<br/>kind of question"}
       RT -->|one claim| CE["Claim engine<br/>status, payable C8, approver,<br/>intimation, survey, files on claim"]
       RT -->|garage on a date| GA["Garage timeline<br/>register + bulletins + corrections"]
       RT -->|count| DB["SQL (read-only)<br/>parser, model-drafted SQL checked"]
@@ -134,7 +134,7 @@ Details in [EVALUATION.md](EVALUATION.md), the product brief in [PRD.md](PRD.md)
 
 ## Built with
 
-Python 3.12, FastAPI, rank-bm25, fastembed (bge-small-en-v1.5, bge-reranker-base, ONNX), PyMuPDF, pdfplumber, openpyxl, Tesseract, PaddleOCR models via RapidOCR, faster-whisper, Kokoro-82M (kokoro-onnx), PocketSphinx, Groq (gpt-oss-120b / gpt-oss-20b / Whisper), OpenRouter and Gemini as fallbacks, LangSmith (tracing and experiments, optional), Google Cloud Run. AI coding tools: Claude and Claude Code (pair-programming, and transcribing the handwritten field note, which a person checked against the image). Every generated change was read and tested against the scorer and our own checks.
+Python 3.12, FastAPI, rank-bm25, fastembed (bge-small-en-v1.5, bge-reranker-base, ONNX), PyMuPDF, pdfplumber, openpyxl, Tesseract, PaddleOCR models via RapidOCR, faster-whisper, Kokoro-82M (kokoro-onnx), PocketSphinx, Groq (gpt-oss-120b / gpt-oss-20b / Whisper), OpenRouter and Gemini as fallbacks, LangGraph (the AI router), LangSmith (tracing and experiments, optional), Google Cloud Run. AI coding tools: Claude and Claude Code (pair-programming, and transcribing the handwritten field note, which a person checked against the image). Every generated change was read and tested against the scorer and our own checks.
 
 ---
 

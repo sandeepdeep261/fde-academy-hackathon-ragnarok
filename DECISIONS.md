@@ -70,5 +70,13 @@
 - **Trade-off:** the model never learns LaneSure's vocabulary on its own; a synonym list in `retrieval.py` covers Hinglish and plain-English paraphrases.
 - **Revisit when:** the eval set shows misses that no retrieval change fixes.
 
+## Decision 10: A LangGraph router in front of the rules engine, the model decides what is asked, never the amount
+
+- **Context:** on 77 reworded versions of the official questions the pattern router scored 164 of 195, and turning the model on barely helped (166), because the pattern router answered 67 of them itself, some confidently wrong.
+- **Decision:** when a cloud model is ready, a LangGraph state graph runs: safety, then *understand* (the model returns the intent, the claim and a clear restatement as JSON), then a decline node, the rules handler for that intent, or the pattern router on the restatement, then a check that falls back to the original question. A decline needs an action verb in the question, and the claim must be one the asker named or is discussing.
+- **Result:** reworded with AI 192 of 195; official unchanged at 107 of 110 in both modes.
+- **Trade-off:** one extra model call per question (about 1 to 2 s on a cloud model); self-hosted models are not used for it, so without a cloud key the pattern router runs alone. `ROUTER=rules` turns the graph off.
+- **Revisit when:** a question type appears that no handler covers; add the handler and its intent, not more patterns.
+
 See [OPERATING_MODEL.md](OPERATING_MODEL.md) for the KPIs, journeys, agents and MLOps plan.
 

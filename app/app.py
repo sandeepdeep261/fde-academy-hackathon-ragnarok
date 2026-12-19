@@ -633,7 +633,7 @@ def h_depreciation(q, user, start):
         if mat == "tyre":
             ans = (f"No. Nil Depreciation does not remove depreciation on tyres, tubes or batteries (clause N2 of the add-on "
                    f"wording): they still lose {rate}% under Schedule A.")
-            yesno = re.match(r"\s*(does|do|is|will|can|would)\b", ql)
+            yesno = re.match(r"\s*(?:if [^,?]*,\s*)?(does|do|is|are|will|can|would)\b", ql)
             return reply(ans, "no" if yesno else f"{rate}%", src, role=user.role)
         ans = f"With Nil Depreciation, no depreciation is deducted on {mat} parts for the first two claims in a policy year (clauses N1, N3)."
         return reply(ans, "0%", src + [f"{ADDON}, clause N3"], role=user.role)
@@ -1005,6 +1005,20 @@ def _ask(req: Ask):
     conv = MEMORY.setdefault(req.conversation_id, {}) if req.conversation_id else {}
     if not q:
         return {"answer": "Please type a question about a claim, a policy or a rule.", "value": None, "sources": [], "refused": False}
+    if ROUTER == "graph" and providers.cloud_ready("llm"):
+        try:
+            st = GRAPH.invoke({"question": q, "user": user, "conv": conv, "path": []})
+            tracing.event("route", handler="langgraph", path=st.get("path"))
+            if st.get("answer"):
+                return st["answer"]
+        except Exception:
+            import traceback
+            traceback.print_exc()   # the pattern router below still answers
+    return _route(q, user, conv)
+
+
+def _route(q, user, conv):
+    """The pattern router: rules first, then the documents. Used alone without a model, and by the graph's nodes."""
     try:
         r = safety(q, user)
         if r:
@@ -1042,6 +1056,23 @@ def _ask(req: Ask):
         import traceback
         traceback.print_exc()
         return reply(f"Sorry, something went wrong while answering ({type(e).__name__}). Please try again.", None, [], role=user.role)
+
+
+import router_graph   # noqa: E402
+
+ROUTER = os.environ.get("ROUTER", "graph").lower()   # "rules" keeps the pattern router even when a model is ready
+DECLINE_TRIGGERS = {"decline_legal": "Should I file a case in consumer court?", "decline_action": "Please approve this claim now."}
+
+
+def _decline(kind, user):
+    return safety(DECLINE_TRIGGERS.get(kind, DECLINE_TRIGGERS["decline_action"]), user)
+
+
+def _understand(system, text):
+    return router_graph.parse_json(llm.complete(system, text, max_tokens=700, cloud_only=True))
+
+
+GRAPH = router_graph.build(safety, _route, _decline, _understand)
 
 
 @app.get("/health")

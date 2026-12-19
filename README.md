@@ -11,7 +11,6 @@ An assistant for LaneSure's motor claims desk. Customers, claims executives and 
 | Chat Assistant (type or speak) | [https://d3sq251ehkpsps.cloudfront.net/](https://d3sq251ehkpsps.cloudfront.net/) |
 | Admin console | [https://d3sq251ehkpsps.cloudfront.net/admin](https://d3sq251ehkpsps.cloudfront.net/admin) |
 | API docs (try `/ask` in the browser) | [https://d3sq251ehkpsps.cloudfront.net/docs](https://d3sq251ehkpsps.cloudfront.net/docs) |
-| Ask API (`POST`) | `https://d3sq251ehkpsps.cloudfront.net/ask` |
 | Video walkthrough | [https://www.loom.com/share/a7270d41ca7b43179cdefcdec1e540cf](https://www.loom.com/share/a7270d41ca7b43179cdefcdec1e540cf) |
 | Team | Rahul Gundluru · Sandeep J · Rahul Uppal · Nagarjuna Rachakunta |
 

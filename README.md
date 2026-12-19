@@ -7,7 +7,7 @@ An assistant for LaneSure's motor claims desk. Customers, claims executives and 
 | | |
 |---|---|
 | Live assistant | `https://d3sq251ehkpsps.cloudfront.net/ask` · try it at [https://d3sq251ehkpsps.cloudfront.net/docs](https://d3sq251ehkpsps.cloudfront.net/docs) · voice page at [https://d3sq251ehkpsps.cloudfront.net/](https://d3sq251ehkpsps.cloudfront.net/) · admin console at [https://d3sq251ehkpsps.cloudfront.net/admin](https://d3sq251ehkpsps.cloudfront.net/admin) |
-| Video walkthrough | [link] |
+| Video walkthrough | [https://www.loom.com/share/a7270d41ca7b43179cdefcdec1e540cf](https://www.loom.com/share/a7270d41ca7b43179cdefcdec1e540cf) |
 | Team | [name, GitHub handle] |
 
 ## What it does

@@ -1138,7 +1138,8 @@ def ocr_tesseract(p, payload):
 def stt_openai(p, payload):
     f = io.BytesIO(payload["audio"])
     f.name = payload.get("filename", "audio.webm")
-    return _openai(p, timeout=60).audio.transcriptions.create(model=p["model"], file=f).text
+    # the prompt steers a multilingual Whisper to write mixed Hindi-English speech in Roman script, as people type it
+    return _openai(p, timeout=60).audio.transcriptions.create(model=p["model"], file=f, prompt=STT_PROMPT_MIXED).text
 
 
 _whisper = None
@@ -1146,6 +1147,10 @@ _whisper = None
 
 STT_PROMPT = ("LaneSure motor insurance claims. Claim CL-26-0001184, customer CU-11738, policy, RC book, FIR, "
               "surveyor, garage, cashless, reimbursement, IDV, NCB, deductible, zero depreciation, total loss.")
+
+
+STT_PROMPT_MIXED = (STT_PROMPT + " Hinglish in Roman script: Mera claim CL-26-0001184 ka status kya hai? "
+                    "Tyre pe depreciation kitna katega agar Nil Dep hai? Garage G-114 pe cashless milega kya?")
 
 
 def stt_faster_whisper(p, payload):

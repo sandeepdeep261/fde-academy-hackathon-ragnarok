@@ -1046,7 +1046,8 @@ def _route(q, user, conv):
         g = GARAGE.search(q)
         if g:
             return h_garage(q, user, g.group().upper())
-        if re.search(r"\bhow many\b.{0,60}\bclaims?\b|\bnumber of\b.{0,40}\bclaims\b|\bcount\b|\btotal\b.{0,30}\bclaims\b", q, re.I):
+        if re.search(r"\bhow many\b(?:\s+[\w-]+){0,3}?\s+claims?\b|\bnumber of\b.{0,40}\bclaims\b|\bcount\b|\btotal\b.{0,30}\bclaims\b", q, re.I) \
+                and not re.search(r"\bhow many (hours?|days?|times?|weeks?|months?|years?|km|kilometres?|rupees?|panels?|garage estimates?)\b", q, re.I):
             r = h_count(q, user)
             if r:
                 return r

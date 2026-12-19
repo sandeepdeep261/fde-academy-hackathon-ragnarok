@@ -449,6 +449,7 @@ function spokenIds(t) {
   t = t.replace(/(\d)[\s,]+(?=\d)/g, "$1");
   t = t.replace(/\b(?:c\.?\s*l\.?|see\s+el+)[\s.-]*(\d{2})[\s.-]*(\d{5,8})\b/gi, (m, a, b) => `CL-${a}-${b.padStart(7, "0")}`);
   t = t.replace(/\bCL[\s.-]*(\d{2})(\d{7})\b/gi, "CL-$1-$2");
+  t = t.replace(/\bC\.?\s?L\.?[\s.-]*((?:\d[\s.-]?){8}\d)(?![\d-])/gi, (m, g) => { const d = g.replace(/\D/g, ""); return `CL-${d.slice(0, 2)}-${d.slice(2)}`; });
   t = t.replace(/\b(?:c\.?\s*u\.?|see\s+you)[\s.-]*(\d{5})\b/gi, "CU-$1");
   t = t.replace(/\b(?:l\.?\s*s\.?)[\s.-]*(?:p\.?\s*c\.?)[\s.-]*(\d{2})[\s.-]*(\d{6})\b/gi, "LS-PC-$1-$2");
   return t;
@@ -488,15 +489,19 @@ async function startDictation() {
       d.interim = interim;
       q.value = d.base + spokenIds((d.finalText + interim).replace(/\s+/g, " ").trimStart()); fit(); q.scrollTop = q.scrollHeight;
     };
-    rec.onerror = e => { if (e.error === "not-allowed") status("Microphone blocked for speech recognition."); };
+    rec.onerror = e => { d.srError = e.error;
+      if (e.error === "not-allowed") status("Microphone blocked for speech recognition.");
+      else if (e.error !== "no-speech" && e.error !== "aborted") status("Listening… (the browser's speech service is unavailable; our server will transcribe when you stop)"); };
     rec.onend = () => { if (dict && dict.rec === rec) { try { rec.start(); } catch (e) {} } };   // keep listening through pauses
     try { rec.start(); status("Listening…"); } catch (e) { dict.rec = null; }
   }
-  if (!dict.rec) {   // no live recogniser in this browser: record for the server
-    dict.media = new MediaRecorder(stream); dict.chunks = [];
-    dict.media.ondataavailable = e => dict && dict.chunks.push(e.data);
-    dict.media.start(); status("Recording… press the mic again when you are done");
-  }
+  // always record as well: the server's speech pipeline (set in admin) is the fallback, and its cloud stage the upgrade
+  try {
+    const d = dict; d.media = new MediaRecorder(stream); d.chunks = [];
+    d.media.ondataavailable = e => e.data && e.data.size && d.chunks.push(e.data);
+    d.media.start(250);
+    if (!dict.rec) status("Recording… press the mic again when you are done");
+  } catch (e) { dict.media = null; }
 }
 async function stopDictation(cancel) {
   const d = dict; if (!d) return; dict = null;
@@ -512,15 +517,28 @@ async function stopDictation(cancel) {
   }
   if (cancel) { q.value = d.base; fit(); d.stream.getTracks().forEach(t => t.stop()); status(""); return; }
   if (d.media) {
-    await new Promise(r => { d.media.onstop = r; d.media.stop(); });
+    await new Promise(r => { d.media.onstop = r; try { d.media.stop(); } catch (e) { r(); } });
     d.stream.getTracks().forEach(t => t.stop());
-    status("Transcribing on our server…");
-    try {
-      const fd = new FormData(); fd.append("file", new Blob(d.chunks, {type: d.media.mimeType || "audio/webm"}), "q.webm");
-      const j = await (await fetch("/transcribe", {method:"POST", body:fd})).json();
-      if (j.text) { q.value = d.base + j.text; status("Check the text, then press Enter to ask."); }
-      else status("Did not catch that. Try again or type.");
-    } catch (e) { status("Could not transcribe. Please type your question."); }
+    const heard = q.value.slice(d.base.length).trim();
+    const send = () => { const fd = new FormData(); fd.append("file", new Blob(d.chunks, {type: d.media.mimeType || "audio/webm"}), "q.webm");
+      return fetch("/transcribe", {method:"POST", body:fd}).then(r => r.json()); };
+    if (!heard) {   // the browser heard nothing (or has no recogniser): the server's pipeline transcribes
+      status("Transcribing on our server…");
+      try {
+        const j = await send();
+        if (j.text && j.text.trim()) { q.value = d.base + spokenIds(j.text.trim()); status("Check the text, then press Enter to ask."); }
+        else status("Did not catch that. Try again or type.");
+      } catch (e) { status("Could not transcribe. Please type your question."); }
+    } else {        // the browser's words are shown at once; a cloud speech model's transcript replaces them if it is ready first
+      status("Check the text, then press Enter to ask.");
+      const shown = q.value;
+      send().then(j => {
+        const t = (j && j.text || "").trim();
+        if (t && j.provider && !/faster-whisper|browser/.test(j.provider) && q.value === shown && !busyNow) {
+          q.value = d.base + spokenIds(t); fit(); status("Check the text, then press Enter to ask.");
+        }
+      }).catch(() => {});
+    }
   } else {
     d.stream.getTracks().forEach(t => t.stop());
     status(q.value.trim() ? "Check the text, then press Enter to ask." : "Did not catch that. Try again or type.");

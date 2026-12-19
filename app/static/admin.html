@@ -31,7 +31,7 @@ main{padding:18px 32px 70px;max-width:1400px}section{display:none}section.on{dis
 .btn{cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--tx);border-radius:10px;padding:8px 14px;font:inherit;font-weight:600}
 .btn:hover{border-color:#c7cfdd;background:#fafbfe}.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}.btn.pri:hover{background:#3730a3}
 /* ---- pipeline: stage cards, model picker, try it */
-.pwrap{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:start;margin-bottom:22px}@media(max-width:1180px){.pwrap{grid-template-columns:minmax(0,1fr)}.tryc{position:static}}
+.pwrap{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:start;margin-bottom:22px}.pwrap.one{grid-template-columns:minmax(0,1fr)}@media(max-width:1180px){.pwrap{grid-template-columns:minmax(0,1fr)}.tryc{position:static}}
 .phead{display:flex;align-items:flex-start;gap:16px;margin-bottom:14px}.phead h2{margin:0 0 2px}.phead .sp{flex:1}
 .stgs{position:relative}.stg{position:relative;display:flex;gap:14px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:14px;box-shadow:var(--sh)}
 .stg:not(:last-child)::after{content:"";position:absolute;left:37px;bottom:-15px;height:14px;border-left:2px solid var(--line)}
@@ -400,23 +400,26 @@ const PSRC={provider:"Provider price",reference:"Reference price","set by you":"
 const VERD={right:["ok","Right"],"partly right":["warn","Partly right"],wrong:["bad","Wrong"],failed:["bad","Failed"]};
 const vpill=t=>t&&VERD[t.verdict]?`<span class="pill ${VERD[t.verdict][0]}" title="${esc(t.detail||"")}">${VERD[t.verdict][1]}</span>`:"";
 const crow=(iid,m)=>(PCAT||[]).find(r=>r.integration===iid&&r.model===m);
-async function loadCat(force){if(!PCAT||force)PCAT=(await J("/admin/api/catalog")).models;return PCAT}
+async function loadCat(force){if(!PCAT||force){const d=await J("/admin/api/catalog");PCAT=d.models.concat(d.voice||[])}return PCAT}
+const UNIT={llm:"an answer",ocr:"a read",stt:"a question",tts:"a reply"},CAPN={llm:"chat",ocr:"OCR / vision",stt:"speech-to-text",tts:"text-to-speech"},CAPL={llm:"Chat",ocr:"OCR",stt:"Speech to text",tts:"Text to speech"};
+const VOICE=c=>c==="stt"||c==="tts";
+async function loadVoicePipes(){const [p]=await Promise.all([J("/admin/api/pipelines"),getInteg(),loadCat()]);PIPE=p.pipelines;$("voicepipes").innerHTML=["stt","tts"].map(drawPipe).join("")}
 async function loadPipes(){const [p]=await Promise.all([J("/admin/api/pipelines"),getInteg(),loadCat()]);PIPE=p.pipelines;
  const bad=["llm","ocr"].flatMap(c=>[...PIPE[c].slots,...PIPE[c].fallback]).filter(x=>x.circuit_open||(x.last_error&&x.enabled));
  $("alerts").innerHTML=bad.map(x=>`<div class="alert ${x.circuit_open?"":"bad"}"><span>⚠</span><div><b>${esc(x.label)}: ${x.circuit_open?"paused for 60 s":"failing"}</b><span class="small">${x.failures} failed of ${x.calls} calls · ${esc(x.last_error||"")}. Requests skip it and go to the next stage.</span></div></div>`).join("");
  $("pipes").innerHTML=["llm","ocr"].map(drawPipe).join("")}
-function drawPipe(cap){const P=PIPE[cap],cfg=P.config,unit=cap==="ocr"?"a read":"an answer";
+function drawPipe(cap){const P=PIPE[cap],cfg=P.config,unit=UNIT[cap];
  const cloud=cfg.map((c,n)=>stageCard(cap,n,c,P.slots.find(s=>s.slot===SLOTN[n].toLowerCase()),unit)).join("")+(cfg.length<3?`<button class="addstg" onclick="openPick('${cap}',${cfg.length})"><span class="num" style="width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--acc2)">＋</span>Add a ${SLOTN[cfg.length].toLowerCase()} stage<span class="small mut" style="font-weight:400">${cfg.length?"a backup when the stages above fail":"choose the first model"}</span></button>`:"");
  const os=P.fallback.filter(f=>f.kind!=="browser").map(f=>osCard(cap,f,P.local_first)).join("");
- const built=cap==="llm"?builtCard("Rules engine and extractive answers","Always on. Amounts, dates, approvals and refusals are computed in code; when every model is down, the best-ranked passage is quoted with its source."):builtCard("Text layer and read cache","Always on. Each file is read once and cached by its hash; an illegible page is marked unreadable, never guessed.");
+ const built=cap==="stt"?builtCard("Browser speech recognition","Always on in Chrome and Edge: words appear as you speak. The recording goes to the stages above when the browser hears nothing, and a cloud stage's transcript replaces the browser's when it is ready."):cap==="tts"?builtCard("Browser voice","Always on: the browser reads the answer aloud when every stage above fails."):cap==="llm"?builtCard("Rules engine and extractive answers","Always on. Amounts, dates, approvals and refusals are computed in code; when every model is down, the best-ranked passage is quoted with its source."):builtCard("Text layer and read cache","Always on. Each file is read once and cached by its hash; an illegible page is marked unreadable, never guessed.");
  return `<div class="phead"><div><h2>${CAPS[cap][0]} pipeline</h2><div class="sub" style="margin:0">${CAPS[cap][1]} Stages run top to bottom; changes apply at once.</div></div><div class="sp"></div>
   <label class="row small" style="gap:8px;white-space:nowrap" title="Run our own open-source engine before the cloud stages"><span class="sw"><input type="checkbox" ${P.local_first?"checked":""} onchange="setOrder('${cap}',this.checked)"><i></i></span>Open-source first</label></div>
-  <div class="pwrap"><div class="stgs">${P.local_first?os+cloud:cloud+os}${built}</div>${tryCard(cap)}</div>`}
+  <div class="pwrap${VOICE(cap)?" one":""}"><div class="stgs">${P.local_first?os+cloud:cloud+os}${built}</div>${VOICE(cap)?"":tryCard(cap)}</div>`}
 function stageCard(cap,n,c,live,unit){const r=crow(c.integration,c.model),ig=INTEG.find(i=>i.id===c.integration),off=live&&!live.enabled;
  const nokey=ig&&!ig.connected?`<div class="small" style="color:var(--warn);margin-top:8px">⚠ ${esc(ig.name)} has no API key yet: add it in <a href="#ai/providers">Providers</a>. Until then this stage is skipped.</div>`:"";
  return `<div class="stg${off?" off":""}"><div class="num">${n+1}</div><div class="body"><div class="t"><b>${SLOTN[n]}</b>${live?st(live):""}<span class="sp"></span>${live?`<span class="sw" title="${live.enabled?"Switch this stage off":"Switch this stage on"}"><input type="checkbox" ${live.enabled?"checked":""} onchange="setOn('${live.id}',this.checked)"><i></i></span>`:""}</div>
   <div class="d">${SLOTD[n]}</div>
-  <div class="mbox"><div style="flex:1;min-width:0"><div class="mn">${esc(r?.name||c.model)}</div><div class="mi">${esc(c.model)} · ${esc(ig?.name||c.integration)}</div></div>${vpill(r?.test)}
+  <div class="mbox"><div style="flex:1;min-width:0"><div class="mn">${esc(r?.name||c.model)}</div><div class="mi">${esc(c.model)} · ${esc(ig?.name||c.integration)}${c.voice?" · voice "+esc(c.voice):""}</div></div>${vpill(r?.test)}
    <div class="mp"><b>${r?pmoney(r.per_answer):"–"}</b><div>${unit} · ${esc(PSRC[r?.price_source]||"price unknown")}</div></div><button class="lnk" onclick="openPick('${cap}',${n})">Change</button><button class="lnk red" title="Remove this stage" onclick="removeStage('${cap}',${n})">✕</button></div>${nokey}
   <div class="sfoot"><span>${live?`Since restart: <b style="color:var(--ok)">${live.calls-live.failures} answered</b> · ${live.failures} failed${live.last_ms!=null?" · last "+live.last_ms+" ms":""}`:""}</span><span class="sp"></span>${live?`<button class="btn sm" onclick="test('${live.id}',this)">⚡ Test this stage</button>`:""}</div>${live?`<div id="t_${live.id}" class="mono small mut"></div>`:""}</div></div>`}
 function osCard(cap,f,first){const sel=f.kind==="ollama_chat"?(f.installed&&f.installed.length?`<select onchange="setLocalModel('${f.id}',this.value)" style="max-width:230px">${f.installed.map(m=>`<option ${m===f.model?"selected":""}>${esc(m)}</option>`).join("")}</select>`:`<span class="small" style="color:var(--warn)">No model installed: run <span class="mono">ollama pull qwen2.5:1.5b</span></span>`):"";
@@ -425,7 +428,7 @@ function osCard(cap,f,first){const sel=f.kind==="ollama_chat"?(f.installed&&f.in
   <div class="mbox"><div style="flex:1;min-width:0"><div class="mn">${esc(f.label)}</div><div class="mi">${esc(f.model||f.kind)} · our server</div></div><div class="mp"><b>free</b><div>open source</div></div>${sel}</div>
   <div class="sfoot"><span>Since restart: <b style="color:var(--ok)">${f.calls-f.failures} answered</b> · ${f.failures} failed${f.last_ms!=null?" · last "+f.last_ms+" ms":""}</span><span class="sp"></span><button class="btn sm" onclick="test('${f.id}',this)">⚡ Test this stage</button></div><div id="t_${f.id}" class="mono small mut"></div></div></div>`}
 const builtCard=(t,d)=>`<div class="stg builtin"><div class="num">✓</div><div class="body"><div class="t"><b>${t}</b><span class="pill ok">built in</span></div><div class="d" style="margin:2px 0 0">${d}</div></div></div>`;
-async function savePipeSlots(cap,slots,msg){try{await J("/admin/api/pipelines/"+cap,{method:"PUT",body:JSON.stringify(slots)});toast(msg);await loadCat(true);loadPipes()}catch(e){toast(e.message)}}
+async function savePipeSlots(cap,slots,msg){try{await J("/admin/api/pipelines/"+cap,{method:"PUT",body:JSON.stringify(slots)});toast(msg);await loadCat(true);VOICE(cap)?loadVoicePipes():loadPipes()}catch(e){toast(e.message)}}
 function removeStage(cap,n){const c=PIPE[cap].config.slice();if(!confirm(`Remove the ${SLOTN[n].toLowerCase()} stage (${c[n].model})? The stages below move up.`))return;c.splice(n,1);savePipeSlots(cap,c,`${SLOTN[n]} stage removed`)}
 // try it
 function tryCard(cap){return cap==="llm"?`<div class="card tryc"><h3 style="margin:0 0 4px">Try it</h3><div class="sub" style="margin:0">Run a question through the saved pipeline, top to bottom, exactly as a live request would. It answers from a sample policy clause.</div>
@@ -445,12 +448,12 @@ async function tryPipe(cap,b){const out=$("tr_"+cap);b.disabled=true;const t0=b.
 let PK={};
 async function openPick(cap,n){PK={cap,n,prov:"all",q:"",sort:"cheap",tested:false,free:false,vision:cap==="ocr",lim:120};await loadCat();
  const cur=PIPE[cap].config[n];if(cur)PK.prov=cur.integration;
- $("pkt").textContent=`Choose the ${SLOTN[n].toLowerCase()} ${cap==="ocr"?"OCR / vision":"chat"} model`;$("pkq").value="";$("pks").value="cheap";
+ $("pkt").textContent=`Choose the ${SLOTN[n].toLowerCase()} ${CAPN[cap]} model`;$("pkvis").style.display=VOICE(cap)?"none":"";$("pkfree").style.display=VOICE(cap)?"none":"";$("pkq").value="";$("pks").value="cheap";
  $("pkfree").classList.remove("on");$("pkvis").classList.toggle("on",PK.vision);$("pktested").classList.remove("on");$("pktested").querySelector("input").checked=false;
  $("picker").classList.add("on");drawPick();setTimeout(()=>$("pkq").focus(),60)}
 function closePick(){$("picker").classList.remove("on")}
 addEventListener("keydown",e=>{if(e.key==="Escape"&&$("picker").classList.contains("on"))closePick()});
-const capOK=r=>{const ig=INTEG.find(i=>i.id===r.integration);return ig&&ig.capabilities.includes(PK.cap)};
+const capOK=r=>{const ig=INTEG.find(i=>i.id===r.integration);return ig&&ig.capabilities.includes(PK.cap)&&(r.caps||["llm","ocr"]).includes(PK.cap)};
 const isVis=r=>r.vision===true||r.vision==="likely";
 function pickRows(prov){return PCAT.filter(r=>capOK(r)&&(prov==="all"||r.integration===prov)&&(!PK.vision||isVis(r)))}
 function drawPick(){const provs=[...new Set(PCAT.filter(capOK).map(r=>r.integration))];
@@ -464,19 +467,21 @@ function drawPick(){const provs=[...new Set(PCAT.filter(capOK).map(r=>r.integrat
  rs.sort((a,b)=>(b.integration===cur.integration&&b.model===cur.model)-(a.integration===cur.integration&&a.model===cur.model));
  $("pkpn").textContent=PK.prov==="all"?"All providers":ig.name;
  $("pkpc").textContent=`${rs.length} model${rs.length===1?"":"s"}${PK.vision?" that read images":""}${ig&&!ig.connected?" · add its API key in Providers to use them":""}`;
- const unit=PK.cap==="ocr"?"a read":"an answer";
+ const unit=UNIT[PK.cap];
  $("pklist").innerHTML=rs.length?rs.slice(0,PK.lim).map(r=>{const isCur=r.integration===cur.integration&&r.model===cur.model,k=r.integration+"|"+r.model;
-  const used=(r.used_in||[]).filter(u=>!isCur||u!==`${PK.cap==="ocr"?"OCR":"Chat"} ${SLOTN[PK.n].toLowerCase()}`);
+  const used=(r.used_in||[]).filter(u=>!isCur||u!==`${CAPL[PK.cap]} ${SLOTN[PK.n].toLowerCase()}`);
   return `<div class="mrow ${isCur?"cur":""}"><span class="rd"></span><div class="mm"><b>${esc(r.name)}</b><code>${esc(r.model)}${PK.prov==="all"?" · "+esc(r.provider):""}</code>
    <div class="bdg">${vpill(r.test)}<span class="pill ${r.price_source==="provider"||r.price_source==="free"?"ok":r.price_source==="unknown"?"warn":""}">${esc(PSRC[r.price_source]||r.price_source)}</span>${isVis(r)?'<span class="pill os">reads images</span>':""}${isCur?'<span class="pill acc">current</span>':""}${used.map(u=>`<span class="pill" title="already used in this stage">${esc(u)}</span>`).join("")}</div>
    ${r.test?`<div class="tres" title="${esc(r.test.detail||"")}">${esc((r.test.detail||"").slice(0,140))}${r.test.ms?" · "+r.test.ms+" ms":""}</div>`:""}</div>
-   <div class="pr"><b>${pmoney(r.per_answer)}</b><div>${unit}</div></div><button class="btn sm" data-k="${esc(k)}" onclick="testPick(this)">⚡ ${r.test?"Retest":"Test"}</button>${isCur?`<button class="btn sm" disabled>Chosen</button>`:`<button class="btn sm choose" data-k="${esc(k)}" onclick="choosePick(this)">Choose</button>`}</div>`}).join("")+(rs.length>PK.lim?`<div style="padding:12px;text-align:center"><button class="btn sm" onclick="PK.lim+=200;drawPick()">Show ${Math.min(200,rs.length-PK.lim)} more</button></div>`:"")
+   <div class="pr"><b>${pmoney(r.per_answer)}</b><div>${unit}</div></div>${VOICE(PK.cap)?"":`<button class="btn sm" data-k="${esc(k)}" onclick="testPick(this)">⚡ ${r.test?"Retest":"Test"}</button>`}${isCur?`<button class="btn sm" disabled>Chosen</button>`:`<button class="btn sm choose" data-k="${esc(k)}" onclick="choosePick(this)">Choose</button>`}</div>`}).join("")+(rs.length>PK.lim?`<div style="padding:12px;text-align:center"><button class="btn sm" onclick="PK.lim+=200;drawPick()">Show ${Math.min(200,rs.length-PK.lim)} more</button></div>`:"")
   :`<div style="padding:40px;text-align:center" class="mut">No models match.${PK.vision?" Turn off <b>Reads images</b> to see every model.":""}${ig&&!ig.models_count?" Press <b>Sync models</b> on its card in Providers.":""}</div>`;
+ if(VOICE(PK.cap)){$("pknote").textContent=`Prices assume a ${PK.cap==="stt"?"10-second spoken question":"15-second answer read aloud"}, at the provider's published rate. Choose a model, then use Test this stage on its card to hear or transcribe a sample.`;return}
  const tpa=PCAT.length?"":"";$("pknote").textContent=`Prices assume a typical ${PK.cap==="ocr"?"page":"answer"} (or the measured average once there are real calls). Test runs one sample: a claims question, or a sample garage estimate for models that read images.`}
 async function testPick(b){const [iid,...m]=b.dataset.k.split("|"),model=m.join("|");b.disabled=true;b.textContent="Testing…";
  try{const r=await J(`/admin/api/models/${iid}/test`,{method:"POST",body:JSON.stringify({model})});const row=crow(iid,model);if(row)row.test=r;toast(`${model}: ${r.verdict}${r.ms?" · "+r.ms+" ms":""}`)}catch(e){toast(e.message)}drawPick()}
-function choosePick(b){const [iid,...m]=b.dataset.k.split("|"),model=m.join("|"),c=PIPE[PK.cap].config.slice();c[PK.n]={integration:iid,model};
- const ig=INTEG.find(i=>i.id===iid);closePick();savePipeSlots(PK.cap,c,`${SLOTN[PK.n]} ${PK.cap==="ocr"?"OCR":"chat"} model: ${model}${ig&&!ig.connected?" (add the "+ig.name+" key to use it)":""}`)}
+function choosePick(b){const [iid,...m]=b.dataset.k.split("|"),model=m.join("|"),c=PIPE[PK.cap].config.slice(),old=c[PK.n]||{};c[PK.n]={integration:iid,model};
+ if(PK.cap==="tts")c[PK.n].voice=old.integration===iid&&old.voice?old.voice:(/orpheus/.test(model)?"troy":"alloy");
+ const ig=INTEG.find(i=>i.id===iid);closePick();savePipeSlots(PK.cap,c,`${SLOTN[PK.n]} ${CAPN[PK.cap]} model: ${model}${ig&&!ig.connected?" (add the "+ig.name+" key to use it)":""}`)}
 function pipeIntegChanged(cap,n){const i=INTEG.find(x=>x.id===$(`ps_${cap}_${n}`).value),dl=$(`dl_${cap}_${n}`);if(i){const s=i.suggested?.[cap]||[];dl.innerHTML=s.map(m=>`<option value="${esc(m)}">`).join("");$(`pm_${cap}_${n}`).value=s[0]||""}}
 async function savePipe(cap){const slots=[0,1,2].map(n=>({integration:$(`ps_${cap}_${n}`).value,model:$(`pm_${cap}_${n}`).value.trim(),voice:$(`pv_${cap}_${n}`)?.value||""})).filter(s=>s.integration||s.model);
  try{await J("/admin/api/pipelines/"+cap,{method:"PUT",body:JSON.stringify(slots)});toast("Saved: in use now");refresh()}catch(e){toast(e.message)}}
@@ -524,7 +529,7 @@ async function loadUsage(){const u=await J("/admin/api/usage?limit=300");
  $("cnote").textContent=a.unpriced?`${a.unpriced} calls used a model with no price: set it under Models to include them.`:""}
 
 // ---------------- integrations: voice + data sources
-async function loadIntegrations(){await drawPipes(["stt","tts"],"voicepipes",false);const g=INTEG.find(i=>i.id==="groq");$("groqst").innerHTML=g?`<span class="pill ${g.connected?"ok":"warn"}"><i class="dot"></i>Groq ${g.connected?"connected":"not connected"}</span>`:"";
+async function loadIntegrations(){await loadVoicePipes();const g=INTEG.find(i=>i.id==="groq");$("groqst").innerHTML=g?`<span class="pill ${g.connected?"ok":"warn"}"><i class="dot"></i>Groq ${g.connected?"connected":"not connected"}</span>`:"";
  const s=await J("/admin/api/sources");
  $("sources").innerHTML=[["Claims database",`${s.database.engine} · ${s.database.mode}`,s.database.tables.map(t=>`<div class="row between small"><span class="mono">${esc(t.table)}</span><span>${Number(t.rows).toLocaleString()} rows</span></div>`).join(""),"The assistant can read but never change claims."],
   ["Document repository",`${s.documents.files} files · ${s.documents.chunks} chunks`,`<div class="small">Uploads go to <span class="mono">${esc(s.documents.uploads_folder)}</span> and are indexed without a redeploy.</div><a class="small" href="#data">Open the data room →</a>`,"Policy wordings, the manual, SOP, circulars, bulletins, scans, audio, spreadsheets."],

@@ -614,8 +614,38 @@ def catalog():
             rows.append({"integration": i["id"], "provider": i["name"], "model": m, "name": mm.get("name") or m, "ctx": mm.get("ctx"),
                          "vision": vision, "in": pin, "out": pout, "price_source": src, "per_answer": round(per, 6),
                          "per_1k": round(per * 1000, 4), "test": tests.get(i["id"], {}).get(m), "used_in": used.get(m, []),
-                         "listed": m in meta, "provider_off": i["off"], "connected": (not i.get("key_env")) or bool(os.environ.get(i["key_env"]))})
-    return {"models": rows, "tokens_per_answer": {"in": int(tin), "out": int(tout), "measured": measured}}
+                         "listed": m in meta, "provider_off": i["off"], "connected": (not i.get("key_env")) or bool(os.environ.get(i["key_env"])),
+                         "caps": ["llm", "ocr"]})
+    return {"models": rows, "voice": voice_catalog(tests), "tokens_per_answer": {"in": int(tin), "out": int(tout), "measured": measured}}
+
+
+# reference prices for speech, in US$ per minute of audio (stt) or per minute of speech produced (tts)
+VOICE_PRICES = {("groq", "whisper-large-v3"): 0.111 / 60, ("groq", "whisper-large-v3-turbo"): 0.04 / 60,
+                ("openai", "whisper-1"): 0.006, ("openai", "gpt-4o-mini-tts"): 0.015}
+VOICE_SECONDS = {"stt": 10, "tts": 15}   # a typical spoken question, a typical answer read aloud
+VOICE_NAMES = {"stt": "Speech to text", "tts": "Text to speech"}
+
+
+def voice_catalog(tests=None):
+    """Speech-to-text and text-to-speech models of every added provider, for the voice pipelines' model picker."""
+    rows = []
+    for i in CONFIG["integrations"].values():
+        caps = [c for c in ("stt", "tts") if c in i["capabilities"]]
+        if not caps or not _is_added(i) or i.get("self_hosted"):
+            continue
+        for c in caps:
+            used = {}
+            for n, sl in enumerate(CONFIG["pipelines"][c][:3]):
+                if sl.get("integration") == i["id"]:
+                    used.setdefault(sl["model"], []).append(f"{VOICE_NAMES[c]} {SLOTS[n]}")
+            for m in dict.fromkeys(i.get("suggested", {}).get(c, []) + [sl["model"] for sl in CONFIG["pipelines"][c] if sl.get("integration") == i["id"]]):
+                pm = VOICE_PRICES.get((i["id"], m))
+                rows.append({"integration": i["id"], "provider": i["name"], "model": m, "name": m, "caps": [c],
+                             "per_answer": round(pm * VOICE_SECONDS[c] / 60, 6) if pm is not None else None,
+                             "price_source": "reference" if pm is not None else "unknown", "vision": None,
+                             "test": (tests or {}).get(i["id"], {}).get(m), "used_in": used.get(m, []),
+                             "provider_off": i["off"], "connected": (not i.get("key_env")) or bool(os.environ.get(i["key_env"]))})
+    return rows
 
 
 def set_price(iid, model, pin, pout):

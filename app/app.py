@@ -985,7 +985,15 @@ def ask(req: Ask):
     return out
 
 
-ID_FORMS = [(re.compile(r"\bC\.?\s?L\.?[\s.-]*(\d{2})[\s.-]*(\d{3})[\s.-]*(\d{4})\b", re.I), r"CL-\1-\2\3"),
+def _cl9(m):
+    d = re.sub(r"\D", "", m.group(1))
+    return f"CL-{d[:2]}-{d[2:]}"
+
+
+# any split of a claim number's nine digits: "CL 26 000 1184", "CL-2600-01184" (as a speech model may write it)
+CL_ANY = re.compile(r"\bC\.?\s?L\.?[\s.-]*((?:\d[\s.-]?){8}\d)(?![\d-])", re.I)
+ID_FORMS = [(CL_ANY, _cl9),
+            (re.compile(r"\bC\.?\s?L\.?[\s.-]*(\d{2})[\s.-]*(\d{3})[\s.-]*(\d{4})\b", re.I), r"CL-\1-\2\3"),
             (re.compile(r"\bCU[\s.-]+(\d{5})\b", re.I), r"CU-\1"),
             (re.compile(r"\bLS[\s.-]*PC[\s.-]*(\d{2})[\s.-]*(\d{6})\b", re.I), r"LS-PC-\1-\2")]
 
@@ -1109,6 +1117,7 @@ def spoken_ids(text):
     t = re.sub(r"(?<=\d)[\s,]+(?=\d)", "", t)                                  # 000 1184 -> 0001184
     t = re.sub(r"\b(?:c\.?\s*l\.?|see\s+el+)[\s.-]*(\d{2})[\s.-]*(\d{5,8})\b", lambda m: f"CL-{m.group(1)}-{m.group(2).zfill(7)}", t, flags=re.I)
     t = re.sub(r"\bCL[\s.-]*(\d{2})(\d{7})\b", r"CL-\1-\2", t, flags=re.I)
+    t = CL_ANY.sub(_cl9, t)
     t = re.sub(r"\b(?:c\.?\s*u\.?|see\s+you)[\s.-]*(\d{5})\b", r"CU-\1", t, flags=re.I)
     t = re.sub(r"\b(?:s\.?\s*t\.?)[\s.-]*(\d{3})\b", r"ST-\1", t, flags=re.I)
     t = re.sub(r"\b(?:l\.?\s*s\.?)[\s.-]*(?:p\.?\s*c\.?)[\s.-]*(\d{2})[\s.-]*(\d{6})\b", r"LS-PC-\1-\2", t, flags=re.I)

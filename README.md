@@ -4,12 +4,14 @@
 
 An assistant for LaneSure's motor claims desk. Customers, claims executives and claims managers ask in plain words (or Hinglish, or out loud). It answers from LaneSure's messy data room and its claims database, works out every amount in code, names the clause that decides each answer, and declines what it must.
 
+**Deployed on AWS and live now.** Open any link below in a browser: no sign-in or setup needed.
+
 | | |
 |---|---|
-| Ask API (`POST`) | `https://d3sq251ehkpsps.cloudfront.net/ask` |
-| Try it in the browser | [https://d3sq251ehkpsps.cloudfront.net/docs](https://d3sq251ehkpsps.cloudfront.net/docs) |
-| Voice page | [https://d3sq251ehkpsps.cloudfront.net/](https://d3sq251ehkpsps.cloudfront.net/) |
+| Chat Assistant (type or speak) | [https://d3sq251ehkpsps.cloudfront.net/](https://d3sq251ehkpsps.cloudfront.net/) |
 | Admin console | [https://d3sq251ehkpsps.cloudfront.net/admin](https://d3sq251ehkpsps.cloudfront.net/admin) |
+| API docs (try `/ask` in the browser) | [https://d3sq251ehkpsps.cloudfront.net/docs](https://d3sq251ehkpsps.cloudfront.net/docs) |
+| Ask API (`POST`) | `https://d3sq251ehkpsps.cloudfront.net/ask` |
 | Video walkthrough | [https://www.loom.com/share/a7270d41ca7b43179cdefcdec1e540cf](https://www.loom.com/share/a7270d41ca7b43179cdefcdec1e540cf) |
 | Team | Rahul Gundluru · Sandeep J · Rahul Uppal · Nagarjuna Rachakunta |
 
